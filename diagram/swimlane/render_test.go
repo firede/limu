@@ -11,7 +11,7 @@ import (
 
 // The fixture is what Pele's render draws of swimlane diagrams, read back out of its SVG as
 // one line per thing drawn, in the order drawn, lanes with their title bands and the turn of
-// their titles; ./scripts/oracle.sh writes it with the swimlane suite. The test writes the
+// their titles; pele-oracle writes it with its swimlane-render suite. The test writes the
 // same lines from the scene with pelesvg.FlowLines, numbers as Pele's SVG writes them.
 
 type peleRender struct {
@@ -27,10 +27,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "swimlane-render", &p)
 	if len(p.Cases) < 3000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

@@ -1,0 +1,4 @@
+# The release of pele-oracle whose fixtures the tests compare with, and the SHA-256 of its
+# archive. scripts/fixtures.sh downloads it into testdata/pele/.
+tag = "pele-1.13.0-2"
+sha256 = "e9cddd8887fe11a8de4226be6151cc7556d9f83409dae83e41f1443d05d2d26b"

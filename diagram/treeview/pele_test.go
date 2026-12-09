@@ -10,7 +10,7 @@ import (
 	"github.com/firede/limu/internal/yaml"
 )
 
-// The fixture is what Pele makes of the same cases; ./scripts/oracle.sh writes it: what the
+// The fixture is what Pele makes of the same cases; pele-oracle writes it: what the
 // box-drawing preprocessor makes of the text, the tokens and the tree of the text given to
 // the parser as it is, and the model of the text as it comes out of Pele's parseSource, with
 // each entry's icon and the layout settings.
@@ -148,9 +148,7 @@ func loadCases(t *testing.T) []peleCase {
 	var p struct {
 		Cases []peleCase `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/treeview.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "treeview", &p)
 	return p.Cases
 }
 

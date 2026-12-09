@@ -15,7 +15,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of journey diagrams, read back out of its SVG as one
-// line per thing drawn, in the order drawn; ./scripts/oracle.sh writes it. Pele draws a face
+// line per thing drawn, in the order drawn; pele-oracle writes it. Pele draws a face
 // about its middle; the oracle moves it to where it is on the page, as the scene holds it,
 // before it writes numbers as Pele's SVG writes them. The test writes the same lines from the
 // scene.
@@ -31,10 +31,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "journey-render", &p)
 	if len(p.Cases) < 3000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

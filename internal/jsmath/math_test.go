@@ -9,7 +9,7 @@ import (
 )
 
 // The fixture is what V8 makes of Math.sin, Math.cos, Math.atan2, Math.acos, Math.asin and
-// Math.round; ./scripts/oracle.sh writes it, with its jsmath suite.
+// Math.round; pele-oracle writes it, with its jsmath suite.
 type mathFixture struct {
 	Trig  [][3]json.RawMessage `json:"trig"`
 	Atan2 [][3]json.RawMessage `json:"atan2"`
@@ -21,9 +21,7 @@ type mathFixture struct {
 func readMath(t *testing.T) mathFixture {
 	t.Helper()
 	var p mathFixture
-	if err := fixture.Load("testdata/pele/math.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "jsmath", &p)
 	return p
 }
 

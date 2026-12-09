@@ -16,7 +16,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of state diagrams, read back out of its SVG as one
-// line per element drawn, in the order drawn; ./scripts/oracle.sh writes it. The test writes
+// line per element drawn, in the order drawn; pele-oracle writes it. The test writes
 // the same lines from the scene, numbers as Pele's SVG writes them.
 
 type peleRender struct {
@@ -29,10 +29,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "state-render", &p)
 	if len(p.Cases) < 2500 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}
@@ -283,9 +280,7 @@ func peleMarker(m scene.Marker) string {
 // Every diagram of the corpus lays out with each routing, and the svg backend draws it.
 func TestRoutingAndDrawing(t *testing.T) {
 	var p peleRender
-	if err := fixture.Load("testdata/pele/render.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "state-render", &p)
 	for k, c := range p.Cases {
 		if k%5 != 0 {
 			continue

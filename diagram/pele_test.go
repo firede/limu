@@ -9,7 +9,7 @@ import (
 	"github.com/firede/limu/internal/yaml"
 )
 
-// The fixtures are what Pele makes of the same cases; ./scripts/oracle.sh writes them.
+// The fixtures are what Pele makes of the same cases; pele-oracle writes them.
 
 type peleError struct {
 	Code    Code    `json:"code"`
@@ -36,13 +36,6 @@ type peleParse struct {
 		Text    string `json:"text"`
 		Encoded string `json:"encoded"`
 	} `json:"encoded"`
-}
-
-func load(t *testing.T, path string, v any) {
-	t.Helper()
-	if err := fixture.Load(path, v); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // sameJSON reports whether v, written as JSON and read back, is want.
@@ -73,7 +66,7 @@ func sameError(err error, want *peleError) bool {
 
 func TestPreprocessMatchesPele(t *testing.T) {
 	var p peleParse
-	load(t, "testdata/pele/parse.json", &p)
+	fixture.Load(t, "parse", &p)
 	if len(p.Preprocessed) < 1000 {
 		t.Fatalf("only %d cases", len(p.Preprocessed))
 	}
@@ -122,7 +115,7 @@ func TestPreprocessMatchesPele(t *testing.T) {
 
 func TestEncodeEntitiesMatchesPele(t *testing.T) {
 	var p peleParse
-	load(t, "testdata/pele/parse.json", &p)
+	fixture.Load(t, "parse", &p)
 	if len(p.Encoded) < 1000 {
 		t.Fatalf("only %d cases", len(p.Encoded))
 	}

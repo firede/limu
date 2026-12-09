@@ -17,7 +17,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of kanban boards, read back out of its SVG as one
-// line per thing drawn, in the order drawn; ./scripts/oracle.sh writes it. Pele draws a
+// line per thing drawn, in the order drawn; pele-oracle writes it. Pele draws a
 // column's insides about the column and a card's about the card; the oracle moves them to
 // where they are on the page, as the scene holds them, before it writes numbers as Pele's SVG
 // writes them. Each line of a column's or a card's text is written as where it starts or ends,
@@ -38,10 +38,7 @@ var hostIcons = []string{"star", "inbox", "phone", "fa:fa-car", "fa fa-x"}
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "kanban-render", &p)
 	if len(p.Cases) < 3500 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

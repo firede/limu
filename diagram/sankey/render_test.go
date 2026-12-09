@@ -19,7 +19,7 @@ import (
 
 // The fixture is what Pele's render draws of sankey diagrams, read back out of its SVG as one
 // line per thing drawn, in the order drawn, with every number in full, moved as the scene
-// moves it, and the errors of the diagrams it refuses; ./scripts/oracle.sh writes it. The
+// moves it, and the errors of the diagrams it refuses; pele-oracle writes it. The
 // test writes the same lines from the scene, and so compares them to the last bit.
 //
 // Where Pele writes the style the config gives a bar or a band, the test reads it as limu
@@ -37,10 +37,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "sankey-render", &p)
 	if len(p.Cases) < 5000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

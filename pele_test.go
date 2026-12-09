@@ -26,9 +26,7 @@ func TestParseMatchesPele(t *testing.T) {
 			Error       *peleError `json:"error"`
 		} `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/limu.json", &f); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "index", &f)
 	if len(f.Cases) < 2000 {
 		t.Fatalf("only %d cases", len(f.Cases))
 	}

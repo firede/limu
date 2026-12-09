@@ -20,7 +20,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of mindmaps, read back out of its SVG as one line
-// per thing drawn, in the order drawn, with every number in full; ./scripts/oracle.sh writes
+// per thing drawn, in the order drawn, with every number in full; pele-oracle writes
 // it. Pele draws the map about a point of its own and the inside of a node about the node; the
 // oracle moves them to where they are on the page, as the scene holds them. Each label is
 // written as the point it is drawn about and what is in it, and each node as its box. The
@@ -43,10 +43,7 @@ var hostIcons = []string{"fa fa-book", "star", "phone", "fa:fa-car", "mdi:home",
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "mindmap-render", &p)
 	if len(p.Cases) < 4000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

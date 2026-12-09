@@ -8,8 +8,8 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixtures are what Pele and JavaScript make of the same cases; ./scripts/oracle.sh
-// writes them.
+// The fixtures are what Pele and JavaScript make of the same cases; pele-oracle writes
+// them.
 
 type peleChars struct {
 	Letters  [][2]int `json:"letters"`
@@ -44,9 +44,7 @@ func same(a, b float64) bool {
 
 func load(t *testing.T) peleChars {
 	var p peleChars
-	if err := fixture.Load("testdata/pele/chars.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "chars", &p)
 	return p
 }
 

@@ -13,8 +13,8 @@ import (
 
 // The fixture is what Pele's labelSvg and leftLabelSvg write of labels, read back as what a
 // browser is given to place: a line for each run of text placed on its own, with its anchor,
-// and a line for each icon. ./scripts/oracle.sh writes it, and the head of
-// internal/oracle/suites/svg.mjs says how the lines are read. The test writes each label as a
+// and a line for each icon. pele-oracle writes it, and the head of its
+// suites/svg.mjs says how the lines are read. The test writes each label as a
 // Middle and a Start label about the same point and reads its own SVG back the same way.
 
 type peleSpan struct {
@@ -42,9 +42,7 @@ type peleLabels struct {
 
 func TestLabelMatchesPele(t *testing.T) {
 	var p peleLabels
-	if err := fixture.Load("testdata/pele/svg.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "svg", &p)
 	if len(p.Cases) < 300 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}
@@ -78,7 +76,7 @@ func TestLabelMatchesPele(t *testing.T) {
 	}
 }
 
-// readLabel reads the SVG of a label as internal/oracle/suites/svg.mjs reads Pele's: a line
+// readLabel reads the SVG of a label as pele-oracle's suites/svg.mjs reads Pele's: a line
 // for each run of text placed on its own, "t anchor x,y spans", and then a line for each icon,
 // "icon name x,y,width,height".
 func readLabel(svg string) ([]string, error) {

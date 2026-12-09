@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The digests are those internal/oracle/run.mjs writes, as Node computes them.
+// The digests are those pele-oracle's run.mjs writes, as Node computes them.
 func TestDigest(t *testing.T) {
 	for _, c := range []struct {
 		lines []string
@@ -44,12 +44,11 @@ func writeFixture(t *testing.T, path string, v any) {
 }
 
 func TestDiff(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "flowchart")
-	if err := os.MkdirAll(filepath.Join(dir, "testdata", "pele"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(dir)
-	const path = "testdata/pele/render.json"
+	// The fixtures are read from a folder of the test's own, as from a pele-oracle's out/.
+	dir := t.TempDir()
+	t.Setenv("LIMU_FIXTURES", dir)
+	const name = "flowchart-render"
+	path, fullPath := filepath.Join(dir, name+".json"), filepath.Join(dir, name+".full.json")
 	pele := map[string]string{"version": Pinned.Version, "commit": Pinned.Commit}
 	// read moves a tag last, as the tests of flowcharts read Pele's lines, and the suite keeps
 	// the line it moves one in.
@@ -68,10 +67,7 @@ func TestDiff(t *testing.T) {
 			Drawing
 		} `json:"cases"`
 	}
-	f, err := LoadDrawings(path, &v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := LoadDrawings(t, name, &v)
 	full, digest := &v.Cases[0].Drawing, &v.Cases[1].Drawing
 	if got := digest.Line(1); got != lines[1] {
 		t.Errorf("Line(1) = %q, not the line kept", got)
@@ -90,7 +86,7 @@ func TestDiff(t *testing.T) {
 		{"digest, the same", digest, got, ""},
 		{"digest, one line more", digest, append(got, "x"), "only a digest"},
 		{"digest, a kept line differing", digest, []string{"size 10,10", "node a", "edge a-b M0,0"},
-			"./scripts/oracle.sh --full <pele> flowchart-render writes every line to testdata/pele/render.full.json.gz, to show the first that differs. Of the lines it holds, this one differs: line 1\n got node a\nPele node a [x clickable]"},
+			"in pele-oracle, ./scripts/oracle.sh --full <pele> flowchart-render writes every line to out/flowchart-render.full.json.gz, and LIMU_FIXTURES set to that out/ shows the first that differs. Of the lines it holds, this one differs: line 1\n got node a\nPele node a [x clickable]"},
 		{"digest, differing", digest, other, "./scripts/oracle.sh --full <pele> flowchart-render writes every line"},
 	} {
 		if msg := f.Diff(1, c.d, c.got, read); c.want == "" && msg != "" || !strings.Contains(msg, c.want) {
@@ -127,11 +123,11 @@ func TestDiff(t *testing.T) {
 	}
 
 	// The full file holds the lines of the digest, and shows which differs.
-	writeFixture(t, "testdata/pele/render.full.json", map[string]any{"pele": pele, "cases": []map[string]any{
+	writeFixture(t, fullPath, map[string]any{"pele": pele, "cases": []map[string]any{
 		{"src": "a", "lines": lines}, {"src": "b", "lines": lines},
 	}})
-	f, _ = LoadDrawings(path, &v)
-	if msg, want := f.Diff(1, digest, other, read), "line 2\n got edge a-b M1,1\nPele edge a-b M0,0\n(Pele's lines from testdata/pele/render.full.json.gz)"; msg != want {
+	f = LoadDrawings(t, name, &v)
+	if msg, want := f.Diff(1, digest, other, read), "line 2\n got edge a-b M1,1\nPele edge a-b M0,0\n(Pele's lines from "+fullPath+".gz)"; msg != want {
 		t.Errorf("Diff with the full file = %q, not %q", msg, want)
 	}
 	// read changes a line the suite does not keep: the lines of the full file match.
@@ -141,11 +137,11 @@ func TestDiff(t *testing.T) {
 	}
 
 	// A full file that holds other lines is stale.
-	writeFixture(t, "testdata/pele/render.full.json", map[string]any{"pele": pele, "cases": []map[string]any{
+	writeFixture(t, fullPath, map[string]any{"pele": pele, "cases": []map[string]any{
 		{"src": "a", "lines": lines}, {"src": "b", "lines": lines[:2]},
 	}})
-	f, _ = LoadDrawings(path, &v)
-	if msg, want := f.Diff(1, digest, other, read), "it is stale, and ./scripts/oracle.sh --full <pele> flowchart-render writes it again"; !strings.Contains(msg, want) {
+	f = LoadDrawings(t, name, &v)
+	if msg, want := f.Diff(1, digest, other, read), "it is stale, and in pele-oracle, ./scripts/oracle.sh --full <pele> flowchart-render writes it again"; !strings.Contains(msg, want) {
 		t.Errorf("Diff with a stale full file = %q, not %q", msg, want)
 	}
 }

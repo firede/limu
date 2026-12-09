@@ -11,7 +11,7 @@ import (
 	"github.com/firede/limu/internal/jsmath"
 )
 
-// The fixture is what Pele makes of the same graphs; ./scripts/oracle.sh writes it.
+// The fixture is what Pele makes of the same graphs; pele-oracle writes it.
 
 // num is a number of the fixture, where the infinities and NaN are written as strings.
 type num float64
@@ -169,9 +169,7 @@ func loadPele(t testing.TB) *peleLayout {
 		return pele
 	}
 	var p peleLayout
-	if err := fixture.Load("testdata/pele/layout.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "graphs-layout", &p)
 	pele = &p
 	return pele
 }

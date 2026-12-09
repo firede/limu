@@ -46,4 +46,10 @@ jobs:
           cache-dependency-path: limumygo/go.sum
       # MyGo sets and measures text with Pango on Linux, which the limumygo tests need.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpangocairo-1.0-0
+      # The fixtures of the release of pele-oracle that fixtures.toml pins, which verify.sh
+      # downloads where the cache holds none.
+      - uses: actions/cache@v6
+        with:
+          path: testdata/pele
+          key: pele-fixtures-${{ hashFiles('fixtures.toml') }}
       - run: ./scripts/verify.sh

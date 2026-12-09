@@ -8,7 +8,7 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixtures are what Pele makes of the same cases; ./scripts/oracle.sh writes them.
+// The fixtures are what Pele makes of the same cases; pele-oracle writes them.
 
 func TestParseMatchesPele(t *testing.T) {
 	var p struct {
@@ -18,9 +18,7 @@ func TestParseMatchesPele(t *testing.T) {
 			Error  *string `json:"error"`
 		} `json:"yaml"`
 	}
-	if err := fixture.Load("testdata/pele/yaml.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "yaml", &p)
 	if len(p.YAML) < 1000 {
 		t.Fatalf("only %d cases", len(p.YAML))
 	}

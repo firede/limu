@@ -8,7 +8,7 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixture is what V8 makes of Math.log10; ./scripts/oracle.sh writes it, with the
+// The fixture is what V8 makes of Math.log10; pele-oracle writes it, with the
 // numbers JSON has no words for written as the oracle's enc writes them.
 
 // decode reads a number as the oracle's enc writes it.
@@ -24,9 +24,7 @@ func TestLog10MatchesV8(t *testing.T) {
 	var p struct {
 		Cases [][2]json.RawMessage `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/log10.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "jsmath-log10", &p)
 	failed := 0
 	for _, c := range p.Cases {
 		x, want := decode(c[0]), decode(c[1])
@@ -49,9 +47,7 @@ func TestFormatMatchesV8(t *testing.T) {
 	var p struct {
 		Cases [][6]json.RawMessage `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/format.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "jsmath-format", &p)
 	str := func(raw json.RawMessage) string {
 		var s string
 		json.Unmarshal(raw, &s)

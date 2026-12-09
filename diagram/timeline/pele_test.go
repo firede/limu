@@ -10,7 +10,7 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixture is what Pele makes of the same cases; ./scripts/oracle.sh writes it. The tokens
+// The fixture is what Pele makes of the same cases; pele-oracle writes it. The tokens
 // and the model are written as the oracle writes Pele's, field by field, with offsets in
 // UTF-16 code units, so that any field that differs shows.
 
@@ -134,9 +134,7 @@ func TestParseMatchesPele(t *testing.T) {
 	var p struct {
 		Cases []peleCase `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/timeline.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "timeline", &p)
 	if len(p.Cases) < 5000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

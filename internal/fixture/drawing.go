@@ -6,16 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
+	"testing"
 )
 
 // FullCases is how many cases of a fixture of drawings hold their lines in full. Past them the
-// oracle writes a digest of each case's lines in their place, as FULL in
-// internal/oracle/run.mjs does; the two are the same number.
+// oracle writes a digest of each case's lines in their place, as FULL in pele-oracle's run.mjs
+// does; the two are the same number.
 const FullCases = 300
 
 // Digest is the digest the oracle writes of the lines of a drawing: the first 16 bytes of the
@@ -29,7 +28,8 @@ func Digest(lines []string) string {
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
-// Drawing is what Pele drew of one case of a fixture of drawings, a render.json: the lines
+// Drawing is what Pele drew of one case of a fixture of drawings, that of a suite named
+// x-render: the lines
 // the oracle read out of Pele's SVG, or, past the fixture's first FullCases cases, a digest of
 // them, with the lines the suite keeps in full by their index. A test embeds it in the type
 // of its cases.
@@ -119,35 +119,28 @@ func (d *Drawing) restore(got []string, read func(string) string) ([]string, int
 // Drawings is a fixture of drawings, as LoadDrawings reads it, for comparing what limu draws of
 // its cases with what Pele drew.
 type Drawings struct {
-	path string
+	name string // the suite that writes the fixture, as "flowchart-render"
+	dir  string // the folder the fixture was read from
 	once sync.Once
 	full []Drawing
 	err  error
 }
 
-// LoadDrawings reads the fixture of drawings at path into v, as Load does.
-func LoadDrawings(path string, v any) (*Drawings, error) {
-	if err := Load(path, v); err != nil {
-		return nil, err
-	}
-	return &Drawings{path: path}, nil
+// LoadDrawings reads the fixture of drawings of a suite, as "flowchart-render", into v, as
+// Load does.
+func LoadDrawings(t testing.TB, name string, v any) *Drawings {
+	t.Helper()
+	Load(t, name, v)
+	return &Drawings{name: name, dir: Dir(t)}
 }
 
-// fullPath is where ./scripts/oracle.sh --full writes the lines of every case of the fixture,
-// beside it: render.full.json for render.json, kept as render.full.json.gz.
-func (f *Drawings) fullPath() string {
-	return strings.TrimSuffix(f.path, ".json") + ".full.json"
-}
+// path is where the fixture was read from, without the ".gz" it is kept with.
+func (f *Drawings) path() string { return filepath.Join(f.dir, f.name+".json") }
 
-// suite is the oracle's suite that writes the fixture: x-render writes render.json in the
-// package x, whose directory the test runs in.
-func (f *Drawings) suite() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "<suite>"
-	}
-	return filepath.Base(dir) + "-" + strings.TrimSuffix(filepath.Base(f.path), ".json")
-}
+// fullPath is where the lines of every case of the fixture are read from, beside it:
+// x-render.full.json for x-render.json, kept as x-render.full.json.gz. pele-oracle's
+// ./scripts/oracle.sh --full writes it into its out/, and no release holds it.
+func (f *Drawings) fullPath() string { return filepath.Join(f.dir, f.name+".full.json") }
 
 // fullCases reads the cases of the file of full lines once.
 func (f *Drawings) fullCases() ([]Drawing, error) {
@@ -155,7 +148,7 @@ func (f *Drawings) fullCases() ([]Drawing, error) {
 		var v struct {
 			Cases []Drawing `json:"cases"`
 		}
-		f.err = Load(f.fullPath(), &v)
+		f.err = load(f.fullPath(), &v)
 		f.full = v.Cases
 	})
 	return f.full, f.err
@@ -169,8 +162,9 @@ func (f *Drawings) fullCases() ([]Drawing, error) {
 // limu writes nothing in place of, as a series color limu leaves unset. read may be nil.
 //
 // Where the fixture holds the lines, Diff names the first that differs. Where it holds only
-// a digest, Diff takes the lines from the file ./scripts/oracle.sh --full writes beside the
-// fixture, where they are those of the digest, and otherwise says how to write that file.
+// a digest, Diff takes the lines from the file pele-oracle's ./scripts/oracle.sh --full writes
+// beside the fixture, where they are those of the digest, and otherwise says how to write that
+// file and read the fixtures from where it is.
 func (f *Drawings) Diff(i int, d *Drawing, got []string, read func(string) string) string {
 	if read == nil {
 		read = func(line string) string { return line }
@@ -182,23 +176,23 @@ func (f *Drawings) Diff(i int, d *Drawing, got []string, read func(string) strin
 		return ""
 	}
 	full, err := f.fullCases()
-	write := fmt.Sprintf("./scripts/oracle.sh --full <pele> %s", f.suite())
+	write := fmt.Sprintf("in pele-oracle, ./scripts/oracle.sh --full <pele> %s", f.name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		msg := fmt.Sprintf("differs from what Pele drew, of which %s holds only a digest; %s writes every line to %s.gz, to show the first that differs", f.path, write, f.fullPath())
+		msg := fmt.Sprintf("differs from what Pele drew, of which %s holds only a digest; %s writes every line to out/%s.full.json.gz, and LIMU_FIXTURES set to that out/ shows the first that differs", f.path(), write, f.name)
 		if _, k, g := d.restore(got, read); k >= 0 {
 			msg += fmt.Sprintf(". Of the lines it holds, this one differs: line %d\n got %s\nPele %s", g, At(got, g), read(d.Kept[k]))
 		}
 		return msg
 	case err != nil:
-		return fmt.Sprintf("differs from what Pele drew, of which %s holds only a digest, and %s.gz cannot be read: %v", f.path, f.fullPath(), err)
+		return fmt.Sprintf("differs from what Pele drew, of which %s holds only a digest, and %s.gz cannot be read: %v", f.path(), f.fullPath(), err)
 	case i >= len(full) || Digest(full[i].Lines) != d.Digest:
-		return fmt.Sprintf("differs from what Pele drew, of which %s holds only a digest, and %s.gz does not hold the lines of that digest: it is stale, and %s writes it again", f.path, f.fullPath(), write)
+		return fmt.Sprintf("differs from what Pele drew, of which %s holds only a digest, and %s.gz does not hold the lines of that digest: it is stale, and %s writes it again", f.path(), f.fullPath(), write)
 	}
 	if msg := lineDiff(got, readAll(full[i].Lines, read), fmt.Sprintf("\n(Pele's lines from %s.gz)", f.fullPath())); msg != "" {
 		return msg
 	}
-	return fmt.Sprintf("differs from the digest of what Pele drew in %s, but not from its lines in %s.gz: read changes a line the suite does not keep in full", f.path, f.fullPath())
+	return fmt.Sprintf("differs from the digest of what Pele drew in %s, but not from its lines in %s.gz: read changes a line the suite does not keep in full", f.path(), f.fullPath())
 }
 
 // readAll is lines, each read with read, without those read reads as "".

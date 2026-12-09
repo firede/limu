@@ -17,7 +17,7 @@ import (
 	"github.com/firede/limu/text"
 )
 
-// The fixture is what Pele makes of the same cases; ./scripts/oracle.sh writes it.
+// The fixture is what Pele makes of the same cases; pele-oracle writes it.
 
 type peleTips struct {
 	D                string
@@ -116,9 +116,7 @@ type peleDraw struct {
 func loadPele(t *testing.T) *peleDraw {
 	t.Helper()
 	var p peleDraw
-	if err := fixture.Load("testdata/pele/draw.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "draw", &p)
 	return &p
 }
 
