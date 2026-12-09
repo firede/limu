@@ -3,6 +3,7 @@ package main
 import (
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,12 +15,33 @@ import (
 func tester(t *testing.T, src, look string) (*app, *ui.Tester) {
 	t.Helper()
 	a := newApp(src, look)
-	return a, testerFor(a)
+	return a, testerFor(t, a)
 }
 
-func testerFor(a *app) *ui.Tester {
+// testerFor shows an app, and when the test ends checks what MyGo found wrong with how the
+// view reads and writes its signals: a signal read where nothing follows it, an effect that
+// follows nothing, and a signal written by what does not own it.
+func testerFor(t *testing.T, a *app) *ui.Tester {
+	t.Helper()
 	tt := ui.NewTester(a.view, width, height)
 	tt.Frame()
+	t.Cleanup(func() {
+		if u := tt.Untracked(); len(u) > 0 {
+			t.Errorf("signals read and not followed: %v", u)
+		}
+		if e := tt.StaticEffects(); len(e) > 0 {
+			t.Errorf("effects that follow nothing: %v", e)
+		}
+		// MyGo 1.0.0-beta.8's editor reports itself: it writes its own signal of changes,
+		// which State.Version follows, as a frame finds its buffer changed by the app, as
+		// by an example loaded. Those are MyGo's to mend, and only the view's are checked.
+		w := slices.DeleteFunc(slices.Clone(tt.OwnedWrites()), func(at string) bool {
+			return strings.Contains(at, "/github.com/egoist/mygo@")
+		})
+		if len(w) > 0 {
+			t.Errorf("signals written by what does not own them: %v", w)
+		}
+	})
 	return tt
 }
 
@@ -33,8 +55,8 @@ func TestFeaturedExamples(t *testing.T) {
 			}
 			look := appearanceNames[1+i%2]
 			a, tt := tester(t, ex.Source, look)
-			if a.scene == nil || a.problem != nil {
-				t.Errorf("%s %q in %s: no diagram (%+v)", typ.Type, ex.Title, look, a.problem)
+			if a.state().scene == nil || a.state().problem != nil {
+				t.Errorf("%s %q in %s: no diagram (%+v)", typ.Type, ex.Title, look, a.state().problem)
 				continue
 			}
 			if want := typ.Title + " · laid out in "; !tt.HasText(want) {
@@ -51,8 +73,8 @@ func TestFirstSample(t *testing.T) {
 		t.Error("the first sample is not the first featured flowchart")
 	}
 	a, _ := tester(t, firstSample(), appearanceLight)
-	if a.scene == nil || a.typ != "flowchart" {
-		t.Errorf("first sample laid out as %v, %q", a.scene != nil, a.typ)
+	if a.state().scene == nil || a.state().typ != "flowchart" {
+		t.Errorf("first sample laid out as %v, %q", a.state().scene != nil, a.state().typ)
 	}
 }
 
@@ -60,26 +82,26 @@ func TestFirstSample(t *testing.T) {
 // dimmed, says where it is, underlines it, and selects it when the status is clicked.
 func TestEditAndError(t *testing.T) {
 	a, tt := tester(t, "flowchart LR\n  A --> B\n", appearanceLight)
-	good := a.scene
+	good := a.state().scene
 	if good == nil {
 		t.Fatal("no diagram")
 	}
 	src := "flowchart LR\n  A --> B\n  C{{ --> }\n"
 	a.buf.Set(src)
 	tt.Frame()
-	if a.problem != nil || a.plan.version == a.buf.Version() {
+	if a.state().problem != nil || a.plan.version == a.buf.Version() {
 		t.Fatal("laid out before the delay")
 	}
 	tt.Advance(editDelay)
-	if a.problem == nil {
+	if a.state().problem == nil {
 		t.Fatal("no problem after the delay")
 	}
-	if a.scene != good {
+	if a.state().scene != good {
 		t.Error("the last good diagram is not kept")
 	}
 	want := "Line 3, column 11: Parse error: Expecting 'DIAMOND_STOP', got 'TEXT'"
-	if a.problem.Status != want || !tt.HasText(want) {
-		t.Errorf("status %q, texts %q", a.problem.Status, tt.Texts())
+	if a.state().problem.Status != want || !tt.HasText(want) {
+		t.Errorf("status %q, texts %q", a.state().problem.Status, tt.Texts())
 	}
 	ds := a.code.Diagnostics()
 	if len(ds) != 1 || src[ds[0].Start:ds[0].End] != "}" {
@@ -95,8 +117,8 @@ func TestEditAndError(t *testing.T) {
 	a.buf.Set("flowchart LR\n  A --> B --> C\n")
 	tt.Frame()
 	tt.Advance(editDelay)
-	if a.problem != nil || a.scene == good || len(a.code.Diagnostics()) != 0 {
-		t.Errorf("after the fix: problem %+v, diagnostics %+v", a.problem, a.code.Diagnostics())
+	if a.state().problem != nil || a.state().scene == good || len(a.code.Diagnostics()) != 0 {
+		t.Errorf("after the fix: problem %+v, diagnostics %+v", a.state().problem, a.code.Diagnostics())
 	}
 }
 
@@ -106,15 +128,15 @@ func TestLoad(t *testing.T) {
 	pie, _ := gallery.Find("pie")
 	a.load(pie.Examples[0].Source)
 	tt.Frame()
-	if a.typ != "pie" {
-		t.Errorf("loaded a %q", a.typ)
+	if a.state().typ != "pie" {
+		t.Errorf("loaded a %q", a.state().typ)
 	}
 }
 
 // Blank text shows a placeholder.
 func TestBlank(t *testing.T) {
 	a, tt := tester(t, "  \n", appearanceLight)
-	if a.scene != nil || !a.blank || !tt.HasText("Nothing to draw yet") {
+	if a.state().scene != nil || !a.state().blank || !tt.HasText("Nothing to draw yet") {
 		t.Errorf("texts %q", tt.Texts())
 	}
 }
@@ -123,19 +145,19 @@ func TestBlank(t *testing.T) {
 // again, in the scene it has.
 func TestWidthAndAppearance(t *testing.T) {
 	a, tt := tester(t, "flowchart LR\n  A --> B --> C --> D --> E --> F --> G\n", appearanceLight)
-	sc, stamp, wide := a.scene, a.plan.stamp, a.scene.Width
+	sc, stamp, wide := a.state().scene, a.plan.stamp, a.state().scene.Width
 	a.setAppearance(appearanceDark)
 	tt.Frame()
-	if a.plan.stamp != stamp || a.scene != sc {
+	if a.plan.stamp != stamp || a.state().scene != sc {
 		t.Error("a change of appearance laid the diagram out again")
 	}
 	if got := tt.Image().RGBAAt(4, 4); got != (color.RGBA{0x0c, 0x16, 0x18, 0xff}) {
 		t.Errorf("the toolbar is %v in Dark", got)
 	}
-	tt.SetSize(700, height)
+	tt.Resize(700, height)
 	tt.Frame()
-	if a.plan.stamp == stamp || !(a.scene.Width < wide) {
-		t.Errorf("a narrower pane laid out %v wide, as before %v", a.scene.Width, wide)
+	if a.plan.stamp == stamp || !(a.state().scene.Width < wide) {
+		t.Errorf("a narrower pane laid out %v wide, as before %v", a.state().scene.Width, wide)
 	}
 }
 
@@ -156,7 +178,7 @@ func TestSystemAppearance(t *testing.T) {
 // only read.
 func TestSVGView(t *testing.T) {
 	a, tt := tester(t, "flowchart LR\n  A --> B\n", appearanceDark)
-	a.shows = viewSVG
+	a.shows.Set(viewSVG)
 	tt.Frame()
 	text := a.svgBuf.String()
 	if !strings.HasPrefix(text, "<svg ") || !strings.Contains(text, "\n  <g ") || !strings.Contains(text, "#d0dddc") {
@@ -170,10 +192,10 @@ func TestSVGView(t *testing.T) {
 // A PNG is the scene at twice its size, on the appearance's background.
 func TestScenePNG(t *testing.T) {
 	a, _ := tester(t, "flowchart LR\n  A --> B\n", appearanceDark)
-	img := scenePNG(a.scene, appearanceNamed(appearanceDark, false), 2)
+	img := scenePNG(a.state().scene, appearanceNamed(appearanceDark, false), 2)
 	b := img.Bounds()
-	if b.Dx() != 2*int(math.Ceil(a.scene.Width)) || b.Dy() != 2*int(math.Ceil(a.scene.Height)) {
-		t.Errorf("image %v for a scene %v by %v", b, a.scene.Width, a.scene.Height)
+	if b.Dx() != 2*int(math.Ceil(a.state().scene.Width)) || b.Dy() != 2*int(math.Ceil(a.state().scene.Height)) {
+		t.Errorf("image %v for a scene %v by %v", b, a.state().scene.Width, a.state().scene.Height)
 	}
 	if got := img.RGBAAt(1, 1); got != (color.RGBA{0x0c, 0x16, 0x18, 0xff}) {
 		t.Errorf("background %v", got)
@@ -187,9 +209,9 @@ func TestHovered(t *testing.T) {
 	if !ok {
 		t.Fatal("no diagram")
 	}
-	for _, it := range a.scene.Items {
+	for _, it := range a.state().scene.Items {
 		if it.ID == "A" && it.Role == "flowchart.node" {
-			tt.Move(r.X+float32(it.Box.X+it.Box.W/2), r.Y+float32(it.Box.Y+it.Box.H/2))
+			tt.MoveTo(ui.Point{X: r.X + float32(it.Box.X+it.Box.W/2), Y: r.Y + float32(it.Box.Y+it.Box.H/2)})
 			break
 		}
 	}
@@ -220,8 +242,8 @@ func TestMenus(t *testing.T) {
 	if err := tt.ChooseMenuItem(pie.Title, last.Title); err != nil {
 		t.Fatal(err)
 	}
-	if a.typ != "pie" || a.buf.String() != last.Source {
-		t.Errorf("chose a pie, showing a %q", a.typ)
+	if a.state().typ != "pie" || a.buf.String() != last.Source {
+		t.Errorf("chose a pie, showing a %q", a.state().typ)
 	}
 	if err := tt.Click("Appearance"); err != nil {
 		t.Fatal(err)
@@ -232,7 +254,7 @@ func TestMenus(t *testing.T) {
 	if err := tt.ChooseMenuItem(appearanceDark); err != nil {
 		t.Fatal(err)
 	}
-	if a.appearance != appearanceDark {
+	if a.appearance.Peek() != appearanceDark {
 		t.Errorf("appearance %q", a.appearance)
 	}
 }
@@ -266,7 +288,7 @@ func TestCopyLink(t *testing.T) {
 // A narrow window has the text above the diagram, rather than beside it.
 func TestNarrow(t *testing.T) {
 	_, tt := tester(t, "flowchart LR\n  A --> B\n", appearanceLight)
-	tt.SetSize(400, height)
+	tt.Resize(400, height)
 	tt.Frame()
 	tt.Frame()
 	code, ok1 := tt.Find("Mermaid text")
@@ -283,7 +305,7 @@ func TestShown(t *testing.T) {
 		a := newApp(src, appearanceLight)
 		n := 0
 		a.shown = func() { n++ }
-		tt := testerFor(a)
+		tt := testerFor(t, a)
 		tt.Frame()
 		if n != 1 {
 			t.Errorf("%q: shown %d times", src, n)

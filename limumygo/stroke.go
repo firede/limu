@@ -3,6 +3,7 @@ package limumygo
 import (
 	"math"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/scene"
 	"github.com/firede/limu/style"
@@ -97,7 +98,7 @@ type run struct {
 // where its dashes end and start, with the dash that goes through its start, which MyGo
 // turns there as at a corner, stroked as a line of its own. A line that has no side long
 // enough to cut is stroked whole.
-func (p *Painter) strokeLines(lines []scene.Polyline, c ui.Color, pn pen, dash []float64) {
+func (p *Painter) strokeLines(lines []scene.Polyline, c mygostyle.Color, pn pen, dash []float64) {
 	w := float64(p.Len(pn.width))
 	limit := max(piece/float64(p.Scale())-w-2, 8)
 	over := 1 / float64(p.Scale())

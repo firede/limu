@@ -12,13 +12,13 @@ import (
 // The view reports what the pointer is over, and what it clicked, with its link.
 func TestView(t *testing.T) {
 	fonts := limumygo.DefaultFonts
-	a := &app{scenes: []*scene.Scene{samples.Flowchart(fonts)}, opts: &limumygo.Options{Fonts: fonts}}
+	a := newApp([]*scene.Scene{samples.Flowchart(fonts)}, &limumygo.Options{Fonts: fonts})
 	tt := ui.NewTester(a.view, width, height)
 	r, ok := tt.Find("A <sample>")
 	if !ok {
 		t.Fatal("no diagram")
 	}
-	tt.ClickAt(r.X+100, r.Y+60)
+	tt.ClickAt(ui.Point{X: r.X + 100, Y: r.Y + 60})
 	if want := `Clicked: flowchart.node A "Start" → https://example.com/?a=1&b=2`; !tt.HasText(want) {
 		t.Errorf("texts %q", tt.Texts())
 	}

@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/scene"
 	"github.com/firede/limu/style"
@@ -63,8 +64,8 @@ func TestStrokePens(t *testing.T) {
 			Parts: []scene.Part{{Path: c.path, Paint: scene.StrokeOnly}},
 			Style: style.Style{Stroke: style.Of(style.Hex("#f00")), StrokeWidth: style.N(2), Cap: c.cap, Join: c.join, Dash: dash},
 		}}}
-		img := ui.Render(func(ctx *ui.Context) {
-			ui.Box(ctx).Size(200, 200).Draw(func(p *ui.Painter, r ui.Rect) {
+		img := ui.Render(func() {
+			ui.Box().Style(s.Width(200), s.Height(200)).Draw(func(p *ui.Painter, r ui.Rect) {
 				Paint(p, sc, r.X+20, r.Y+20, &Options{Scale: 10})
 			})
 		}, 200, 200, 1)
@@ -105,10 +106,10 @@ func TestStrokePieces(t *testing.T) {
 		{"closed dashed apart", diamond, pen{width: 6, dash: []float64{40, 30}, cap: style.CapSquare, join: style.JoinBevel}},
 	} {
 		draw := func(whole bool) *image.RGBA {
-			return ui.Render(func(ctx *ui.Context) {
-				ui.Box(ctx).Size(700, 700).Draw(func(up *ui.Painter, r ui.Rect) {
+			return ui.Render(func() {
+				ui.Box().Style(s.Width(700), s.Height(700)).Draw(func(up *ui.Painter, r ui.Rect) {
 					p := &Painter{Painter: up, o: &Options{}, fonts: goFonts, x: float64(r.X), y: float64(r.Y), k: 1}
-					red := ui.Color{R: 255, A: 255}
+					red := s.RGB(255, 0, 0)
 					if whole {
 						p.StrokePath(p.with(p.Path(c.path), c.pen, p.dashes(c.pen), 0), p.Len(c.pen.width), red)
 					} else {

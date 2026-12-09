@@ -5,6 +5,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/scene"
 	"github.com/firede/limu/style"
@@ -27,11 +28,11 @@ func TestPictureHooks(t *testing.T) {
 		DrawImage: func(p *ui.Painter, src string, r ui.Rect, fit bool, opacity float64) {
 			calls = append(calls, fmt.Sprintf("image %s %v %v %v", src, r, fit, opacity))
 		},
-		DrawIcon: func(p *ui.Painter, name string, r ui.Rect, c ui.Color) {
+		DrawIcon: func(p *ui.Painter, name string, r ui.Rect, c s.Color) {
 			calls = append(calls, fmt.Sprintf("icon %s %v,%v %v", name, r.X, r.Y, c))
 		},
 	}
-	ui.Render(func(c *ui.Context) { View(c, sc, o) }, 200, 100, 1)
+	ui.Render(func() { View(sc, o) }, 200, 100, 1)
 	accent := Color(style.Default().Accent, 1)
 	side := 10 * 1.1
 	want := []string{
@@ -73,7 +74,7 @@ func TestLabelAlign(t *testing.T) {
 		sc := &scene.Scene{Width: 200, Height: 100, FontSize: 16, Items: []scene.Item{
 			{Kind: scene.Text, Label: &l, At: scene.Point{X: 100, Y: 50}, Align: align},
 		}}
-		img := ui.Render(func(c *ui.Context) { View(c, sc, &Options{Fonts: goFonts}) }, 200, 100, 1)
+		img := ui.Render(func() { View(sc, &Options{Fonts: goFonts}) }, 200, 100, 1)
 		// The first and last columns with ink in them in each line's rows.
 		ink := func(y0, y1 int) (int, int) {
 			first, last := -1, -1
@@ -109,7 +110,7 @@ func TestLabelFaces(t *testing.T) {
 		sc := &scene.Scene{Width: 200, Height: 100, FontSize: 20, Items: []scene.Item{
 			{Kind: scene.Text, Label: &l, At: scene.Point{X: 20, Y: 50}, Align: scene.Start, Style: st},
 		}}
-		return ui.Render(func(c *ui.Context) { View(c, sc, &Options{Fonts: goFonts}) }, 200, 100, 1)
+		return ui.Render(func() { View(sc, &Options{Fonts: goFonts}) }, 200, 100, 1)
 	}
 	draw := func(raw string) *image.RGBA { return drawIn(raw, style.Style{}) }
 	inked := func(img *image.RGBA, x, y int) bool { px := img.RGBAAt(x, y); return px.A > 128 && px.R < 128 }

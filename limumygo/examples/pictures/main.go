@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 	"github.com/firede/limu"
@@ -129,8 +130,8 @@ func themed(th *style.Theme) look {
 // render draws the scene in a look, with pad around it, at scale device pixels per DIP.
 func render(sc *scene.Scene, l look, scale float32) *image.RGBA {
 	w, h := int(sc.Width+0.5)+2*pad, int(sc.Height+0.5)+2*pad
-	return ui.Render(func(c *ui.Context) {
-		ui.Box(c).Size(float32(w), float32(h)).Draw(func(p *ui.Painter, r ui.Rect) {
+	return ui.Render(func() {
+		ui.Box().Style(mygostyle.Width(float32(w)), mygostyle.Height(float32(h))).Draw(func(p *ui.Painter, r ui.Rect) {
 			l.ground(p, r)
 			limumygo.Paint(p, sc, r.X+pad, r.Y+pad, l.opts)
 		})
@@ -177,16 +178,16 @@ func canvas(cell float32) func(p *ui.Painter, r ui.Rect) {
 	// shadow is not painted under what casts it.
 	const away = 8000
 	return func(p *ui.Painter, r ui.Rect) {
-		p.FillGradient(r, ui.LinearGradient{From: ui.Hex("#23817d"), To: ui.Hex("#3d6aa3"), Angle: 135, Oklab: true}, 0)
+		p.FillGradient(r, ui.LinearGradient{From: mygostyle.Hex("#23817d"), To: mygostyle.Hex("#3d6aa3"), Angle: 135, Oklab: true}, 0)
 		for _, g := range []struct {
 			x, y, d float32
 			c       string
 		}{{0.12, 0.15, 0.7, "#e37d90"}, {0.55, 0.95, 0.8, "#d9a748"}, {0.88, 0.2, 0.6, "#8cbf6a"}, {0.4, 0.1, 0.4, "#ad92d1"}} {
 			d := g.d * r.H
 			b := ui.Rect{X: r.X + g.x*r.W - d/2 - away, Y: r.Y + g.y*r.H - d/2, W: d, H: d}
-			p.Shadow(b, d/2, away, 0, d/2, d/8, ui.Hex(g.c))
+			p.Shadow(b, d/2, away, 0, d/2, d/8, mygostyle.Hex(g.c))
 		}
-		line := ui.RGBA(6, 21, 24, 0.4)
+		line := mygostyle.RGBA(6, 21, 24, 0.4)
 		for x := r.X + cell/2; x < r.X+r.W; x += cell {
 			p.Line(x, r.Y, x, r.Y+r.H, 1.25, line)
 		}
@@ -250,7 +251,7 @@ func bubble(p *ui.Painter, r ui.Rect, radius float32) {
 	// The glint is the shadow of a dot far to the left, cast back, as for canvas's glows.
 	const away = 8000
 	g := min(r.W, r.H) * 0.16
-	p.Shadow(ui.Rect{X: r.X + r.W*0.24 - away, Y: r.Y + r.H*0.2, W: g, H: g}, g/2, away, 0, g*0.6, 0, ui.RGBA(255, 255, 255, 0.85))
+	p.Shadow(ui.Rect{X: r.X + r.W*0.24 - away, Y: r.Y + r.H*0.2, W: g, H: g}, g/2, away, 0, g*0.6, 0, mygostyle.RGBA(255, 255, 255, 0.85))
 }
 
 // card draws the picture a link shows, w by h DIPs, under the sea: limu's name, what it is
@@ -290,18 +291,18 @@ func card(w, h int, mark *ui.SVG) *image.RGBA {
 			p.Label(it, s)
 		},
 	}
-	white := ui.RGB(255, 255, 255)
-	return ui.Render(func(c *ui.Context) {
-		ui.Box(c).Size(W, H).Draw(func(p *ui.Painter, r ui.Rect) {
+	white := mygostyle.RGB(255, 255, 255)
+	return ui.Render(func() {
+		ui.Box().Style(mygostyle.Width(W), mygostyle.Height(H)).Draw(func(p *ui.Painter, r ui.Rect) {
 			water.Draw(p, r, shader.Options{Uniforms: map[string]any{"Time": 4.2}})
 			// Limu kohu, the far ones in the water's color, and the near ones in limu's.
-			deep := ui.Hex("#0e3a4a")
+			deep := mygostyle.Hex("#0e3a4a")
 			for _, a := range []struct {
 				x, s, far float32
 				c         string
 			}{{0.62, 170, 0.55, "#b5435c"}, {0.98, 200, 0.5, "#c0668a"}, {0.88, 210, 0.3, "#b5435c"}, {0.76, 170, 0, "#a92e4a"}, {0.94, 150, 0, "#c0668a"}, {0.67, 120, 0.15, "#c0668a"}} {
 				s := a.s * k
-				p.Icon(mark, ui.Rect{X: r.X + a.x*W - s/2, Y: r.Y + H - s*0.92, W: s, H: s}, ui.Hex(a.c).Mix(deep, a.far))
+				p.Icon(mark, ui.Rect{X: r.X + a.x*W - s/2, Y: r.Y + H - s*0.92, W: s, H: s}, mygostyle.Hex(a.c).Mix(deep, a.far))
 			}
 			// Small bubbles rising from the limu at 0.76 to the diagram's first, which stands
 			// over it.
@@ -311,11 +312,11 @@ func card(w, h int, mark *ui.SVG) *image.RGBA {
 			}
 			limumygo.Paint(p, sc, r.X+0.76*W-float32(sc.Width)/2, r.Y+22*k, opts)
 			x := r.X + 80*k
-			p.RichText(x-6*k, r.Y+150*k, 0, ui.Span{Text: "limu", Font: cardFont, Size: 128 * k, Weight: 700, Color: white})
+			p.RichText(x-6*k, r.Y+150*k, 0, ui.Span{Text: "limu", Style: mygostyle.Of(mygostyle.Font(cardFont), mygostyle.FontSize(128*k), mygostyle.FontWeight(700), mygostyle.TextColor(white))})
 			p.RichText(x, r.Y+330*k, 0,
-				ui.Span{Text: "A diagram layout engine in Rust and Go.\n", Font: cardFont, Size: 38 * k, Weight: 600, Color: white},
-				ui.Span{Text: "Drawn natively, in a terminal, or as SVG.", Font: cardFont, Size: 38 * k, Weight: 400, Color: white.Alpha(0.85)})
-			p.RichText(x, r.Y+H-90*k, 0, ui.Span{Text: "limu.firede.com", Font: cardFont, Size: 26 * k, Weight: 500, Color: white.Alpha(0.8)})
+				ui.Span{Text: "A diagram layout engine in Rust and Go.\n", Style: mygostyle.Of(mygostyle.Font(cardFont), mygostyle.FontSize(38*k), mygostyle.FontWeight(600), mygostyle.TextColor(white))},
+				ui.Span{Text: "Drawn natively, in a terminal, or as SVG.", Style: mygostyle.Of(mygostyle.Font(cardFont), mygostyle.FontSize(38*k), mygostyle.FontWeight(400), mygostyle.TextColor(white.Alpha(0.85)))})
+			p.RichText(x, r.Y+H-90*k, 0, ui.Span{Text: "limu.firede.com", Style: mygostyle.Of(mygostyle.Font(cardFont), mygostyle.FontSize(26*k), mygostyle.FontWeight(500), mygostyle.TextColor(white.Alpha(0.8)))})
 		})
 	}, w, h, 1)
 }

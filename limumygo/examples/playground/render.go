@@ -83,10 +83,10 @@ type planner struct {
 	width   float64
 }
 
-// next is called in each frame with the version of the text, the width of the pane, and
-// the time of the frame. It reports whether to start a job now, with the stamp next took
-// for it; and if not, how long until one is due, or 0 when none is. A width of 0 is a pane
-// not yet laid out, which waits.
+// next is called when the text or the width of the pane changes, and when an edit's moment
+// comes, with the version of the text, the width of the pane, and the time. It reports
+// whether to start a job now, with the stamp next took for it; and if not, how long until
+// one is due, or 0 when none is. A width of 0 is a pane not yet laid out, which waits.
 func (p *planner) next(version uint64, width float64, now time.Time) (start bool, wait time.Duration) {
 	if version != p.seen {
 		p.seen, p.editedAt = version, now

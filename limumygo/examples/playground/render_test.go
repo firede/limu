@@ -46,12 +46,12 @@ func TestStaleResult(t *testing.T) {
 	old := job{stamp: 1, version: a.buf.Version(), src: "pie\n  \"a\": 1\n", width: 500}.run()
 	a.plan.stamp = 2
 	a.apply(old)
-	if a.scene != nil {
+	if a.state().scene != nil {
 		t.Error("a stale result was shown")
 	}
 	a.apply(job{stamp: 2, version: a.buf.Version(), src: a.buf.String(), width: 500}.run())
-	if a.scene == nil || a.typ != "flowchart" {
-		t.Errorf("the newest result was not shown: %q", a.typ)
+	if a.state().scene == nil || a.state().typ != "flowchart" {
+		t.Errorf("the newest result was not shown: %q", a.state().typ)
 	}
 }
 
@@ -60,13 +60,13 @@ func TestAsync(t *testing.T) {
 	a := newApp("flowchart LR\n  A --> B\n", appearanceLight)
 	posted := make(chan func(), 4)
 	a.post = func(fn func()) { posted <- fn }
-	tt := testerFor(a)
-	if a.scene != nil {
-		t.Fatal("laid out in the frame")
+	tt := testerFor(t, a)
+	if a.state().scene != nil {
+		t.Fatal("laid out without a goroutine")
 	}
 	(<-posted)()
 	tt.Frame()
-	if a.scene == nil {
+	if a.state().scene == nil {
 		t.Fatal("the result was not shown")
 	}
 }

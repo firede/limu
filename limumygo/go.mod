@@ -3,7 +3,7 @@ module github.com/firede/limu/limumygo
 go 1.27.3
 
 require (
-	github.com/egoist/mygo v0.7.4
+	github.com/egoist/mygo v1.0.0-beta.8
 	github.com/firede/limu v0.5.2
 	golang.org/x/image v0.47.0
 )

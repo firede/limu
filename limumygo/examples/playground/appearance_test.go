@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/firede/limu/style"
 )
@@ -28,10 +28,10 @@ func TestAppearances(t *testing.T) {
 		}
 		// The window, the code and the diagram are on one background.
 		bg := tc.look.Bg
-		if ui.RGB(bg.R, bg.G, bg.B) != ap.UI.Background || ap.Code.Background != ap.UI.Background {
+		if s.RGB(bg.R, bg.G, bg.B) != ap.UI.Background || ap.Code.Background != ap.UI.Background {
 			t.Errorf("%s: window on %v, code on %v, diagram on %v", tc.name, ap.UI.Background, ap.Code.Background, bg)
 		}
-		if ap.Code.Tokens[editor.TokenKeyword].Color == (ui.Color{}) || ap.Code.Tokens[editor.TokenString].Color == (ui.Color{}) {
+		if ap.Code.Tokens[editor.TokenKeyword].Color == (s.Color{}) || ap.Code.Tokens[editor.TokenString].Color == (s.Color{}) {
 			t.Errorf("%s: code without colors of its own", tc.name)
 		}
 	}

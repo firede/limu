@@ -1,9 +1,12 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// The icons of the bar over the output, from Lucide (ISC license), drawn in the color of
+	// the text.
+)
 
-// The icons of the bar over the output, from Lucide (ISC license), drawn in the color of
-// the text.
 var (
 	linkIcon = icon(`<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>` +
 		`<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`)
@@ -21,8 +24,8 @@ func icon(paths string) *ui.SVG {
 // iconButton is a square button, 28 DIPs wide, that shows an icon, 16 DIPs high, in place
 // of a label, which names it to assistive technology and to a toolbar's menu of what does
 // not fit.
-func iconButton(c *ui.Context, s *ui.SVG, label string) ui.Element {
-	b := ui.Button(c, "").Label(label).Padding(6)
-	b.Children(func() { ui.Icon(c, s).Size(16, 16) })
+func iconButton(s *ui.SVG, label string) ui.Element {
+	b := ui.Button("").Label(label).Style(style.Padding(6))
+	b.Children(func() { ui.Icon(s).Style(style.Width(16), style.Height(16)) })
 	return b
 }
