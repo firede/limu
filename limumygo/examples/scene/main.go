@@ -14,6 +14,7 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/limumygo"
 	"github.com/firede/limu/limumygo/internal/samples"
@@ -23,34 +24,46 @@ import (
 // The size of the window, in DIPs.
 const width, height = 760, 400
 
+// app is the example's state. What the view shows of it is kept in signals, as MyGo runs
+// the view once and follows the signals it reads.
 type app struct {
 	scenes  []*scene.Scene
 	opts    *limumygo.Options
-	status  string
-	clicked string
+	hovered *ui.Signal[string]
+	clicked *ui.Signal[string]
 }
 
-func (a *app) view(c *ui.Context) {
-	t := c.Theme()
-	hovered := ""
-	ui.Column(c).Size(width, height).Padding(16).Gap(12).Background(t.Background).Children(func() {
-		ui.Row(c).Gap(16).AlignItems(ui.Start).Children(func() {
-			for i, sc := range a.scenes {
-				w := limumygo.View(c.Key(i), sc, a.opts)
-				w.Element().Background(ui.RGB(255, 255, 255)).Radius(6).Border(1, t.Border)
-				if it := w.Hovered(); it != nil {
-					hovered = describe(it)
-				}
-				if it := w.Clicked(); it != nil {
-					a.clicked = describe(it)
-					if it.Link != "" {
-						a.clicked += " → " + it.Link
+func newApp(scenes []*scene.Scene, opts *limumygo.Options) *app {
+	return &app{scenes: scenes, opts: opts, hovered: ui.NewSignal(""), clicked: ui.NewSignal("")}
+}
+
+func (a *app) view() {
+	ui.Column().Style(style.Width(width), style.Height(height), style.Padding(16), style.Gap(12), style.Background(style.Palette.Background)).Children(func() {
+		ui.Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
+			for _, sc := range a.scenes {
+				w := limumygo.View(sc, a.opts)
+				w.Element().Style(style.Background(style.RGB(255, 255, 255)), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+				w.OnHover(func(it *scene.Item) {
+					if it == nil {
+						a.hovered.Set("")
+						return
 					}
-				}
+					a.hovered.Set(describe(it))
+				})
+				w.OnClick(func(it *scene.Item) {
+					if it == nil {
+						return
+					}
+					clicked := describe(it)
+					if it.Link != "" {
+						clicked += " → " + it.Link
+					}
+					a.clicked.Set(clicked)
+				})
 			}
 		})
-		ui.Textf(c, "Over: %s", or(hovered, "nothing")).TextColor(t.TextMuted)
-		ui.Textf(c, "Clicked: %s", or(a.clicked, "nothing yet")).TextColor(t.TextMuted)
+		ui.Text(func() string { return "Over: " + or(a.hovered.Get(), "nothing") }).Style(style.TextColor(style.Palette.TextMuted))
+		ui.Text(func() string { return "Clicked: " + or(a.clicked.Get(), "nothing yet") }).Style(style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -82,10 +95,7 @@ func main() {
 	flag.Parse()
 	// The scenes are measured with the fonts they are drawn in.
 	fonts := limumygo.DefaultFonts
-	a := &app{
-		scenes: []*scene.Scene{samples.Flowchart(fonts), samples.Features(fonts)},
-		opts:   &limumygo.Options{Fonts: fonts},
-	}
+	a := newApp([]*scene.Scene{samples.Flowchart(fonts), samples.Features(fonts)}, &limumygo.Options{Fonts: fonts})
 	if *out != "" {
 		img := ui.Render(a.view, width, height, float32(*scale))
 		f, err := os.Create(*out)

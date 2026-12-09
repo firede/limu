@@ -26,9 +26,9 @@ func examplesMenu(m *ui.Menu, load func(src string)) {
 		}
 		m.Submenu(title, func(sm *ui.Menu) {
 			for _, ex := range t.Examples {
-				if sm.Item(ex.Title).Chosen() {
+				sm.Item(ex.Title).OnClick(func() {
 					load(ex.Source)
-				}
+				})
 			}
 		})
 	}

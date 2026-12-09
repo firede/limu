@@ -59,11 +59,11 @@ func renderPNG(out, srcFile, look, view string, dark bool, w, h int, scale float
 	switch view {
 	case "diagram":
 	case "svg":
-		a.shows = viewSVG
+		a.shows.Set(viewSVG)
 	default:
 		return fmt.Errorf("no view %q: there are diagram and svg", view)
 	}
-	t := ui.NewTester(a.view, w, h)
+	t := ui.NewTester(a.view, float32(w), float32(h))
 	t.SetScale(scale)
 	t.SetDark(dark)
 	t.Frame()
@@ -120,10 +120,10 @@ func (a *app) download(name, mediaType string, data []byte) {
 		err = os.WriteFile(path, data, 0o644)
 		a.post(func() {
 			if err != nil {
-				a.notice = "Could not save: " + err.Error()
+				a.toast("Could not save: " + err.Error())
 				return
 			}
-			a.notice = "Saved " + filepath.Base(path)
+			a.toast("Saved " + filepath.Base(path))
 		})
 	}()
 }

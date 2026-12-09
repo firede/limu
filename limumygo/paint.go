@@ -1,6 +1,8 @@
 // Package limumygo draws limu's scenes with MyGo's native UI: Paint draws a scene on a
 // ui.Painter, View shows one in an element that tells which item the pointer is over and
-// which was clicked, and Fonts measure text for layout with the fonts it is drawn in.
+// which was clicked, ViewFunc one that follows a scene that changes, and Fonts measure
+// text for layout with the fonts it is drawn in. It is for MyGo 1.0, whose views run once
+// and follow signals.
 //
 // It draws what the svg package writes, as MyGo draws it: the parts of each item, filled
 // and stroked, the markers at the ends of edges, and labels, in the style the look settles
@@ -24,6 +26,7 @@ package limumygo
 import (
 	"math"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/scene"
 	"github.com/firede/limu/style"
@@ -40,7 +43,7 @@ type Options struct {
 	// DrawIcon, when set, draws an icon by its name in r, in c, as ui.Painter.Icon would: an
 	// item's picture, or an icon in a label, in the color of the item's text. Labels leave
 	// room only for icons the measurer was told of; without DrawIcon, icons are left out.
-	DrawIcon func(p *ui.Painter, name string, r ui.Rect, c ui.Color)
+	DrawIcon func(p *ui.Painter, name string, r ui.Rect, c mygostyle.Color)
 	// DrawImage, when set, draws an item's picture that is an image, from its address, in
 	// r: fitted in it and centered, keeping its proportions, when fit is set, and otherwise
 	// stretched to fill it, as the svg package's preserveAspectRatio says. The address is
@@ -138,12 +141,16 @@ func (p *Painter) Path(sp *scene.Path) *ui.Path {
 
 // Color is a color of a style at an opacity, as MyGo takes it. Paint draws each color of an
 // item at the item's opacity, as MyGo has no opacity of a group.
-func Color(c style.Color, opacity float64) ui.Color {
+func Color(c style.Color, opacity float64) mygostyle.Color {
 	a := float64(c.A)
 	if opacity < 1 {
 		a = math.Round(a * max(opacity, 0))
 	}
-	return ui.Color{R: c.R, G: c.G, B: c.B, A: uint8(a)}
+	// MyGo takes a color made by its functions as one that is set, and its RGBA takes the
+	// alpha as a fraction, so the alpha is given to an opaque color as it is.
+	out := mygostyle.RGB(c.R, c.G, c.B)
+	out.A = uint8(a)
+	return out
 }
 
 // Item draws an item as Paint does: its parts, its markers, its picture and its label.
@@ -161,18 +168,18 @@ func (p *Painter) Parts(it *scene.Item, s style.Resolved) {
 		fill, stroke := Color(s.Fill, s.Opacity), Color(s.Stroke, s.Opacity)
 		switch part.Paint {
 		case scene.StrokeOnly:
-			fill = ui.Color{}
+			fill = mygostyle.Color{}
 		case scene.FillOnly:
-			stroke = ui.Color{}
+			stroke = mygostyle.Color{}
 		case scene.Solid:
 			fill = Color(s.Line, s.Opacity)
 		case scene.Hollow:
 			fill = Color(s.Hollow, s.Opacity)
 		case scene.Shade:
-			stroke = ui.Color{}
+			stroke = mygostyle.Color{}
 			fill = Color(shade(s.Shade, !p.o.Look.ThemeOnly && it.Author.Fill.Set()), s.Opacity)
 		case scene.Dot:
-			stroke = ui.Color{}
+			stroke = mygostyle.Color{}
 			fill = Color(s.Marker, s.Opacity)
 		}
 		if part.Path == nil {
@@ -214,7 +221,7 @@ func shade(bg style.Color, author bool) style.Color {
 // elliptical; on macOS, MyGo curves the corners of a box as Apple does, not in arcs. And
 // MyGo rounds a box's edges to whole device pixels, where a path is drawn where it falls, so
 // that a box and a path along its edge may be half a device pixel apart.
-func (p *Painter) box(b scene.Rect, radius float64, fill, stroke ui.Color, s style.Resolved) {
+func (p *Painter) box(b scene.Rect, radius float64, fill, stroke mygostyle.Color, s style.Resolved) {
 	if b.W < 0 || b.H < 0 {
 		return
 	}
@@ -236,7 +243,7 @@ func (p *Painter) box(b scene.Rect, radius float64, fill, stroke ui.Color, s sty
 	} else if s.Join == style.JoinRound {
 		r = w / 2
 	}
-	p.Painter.Stroke(p.Rect(scene.Rect{X: b.X - w/2, Y: b.Y - w/2, W: b.W + w, H: b.H + w}), stroke, p.Len(r), p.Len(w))
+	p.Painter.Border(p.Rect(scene.Rect{X: b.X - w/2, Y: b.Y - w/2, W: b.W + w, H: b.H + w}), stroke, p.Len(w), p.Len(r))
 }
 
 // Ends draws the markers at the ends of an edge, in the color of its stroke, each part as
@@ -293,11 +300,11 @@ func (p *Painter) across(b scene.Rect, w float32) float32 {
 	return (max(p.Len(b.W), p.Len(b.H)) + w + 2) * p.Scale()
 }
 
-func (p *Painter) fill(sp *scene.Path, c ui.Color) { p.FillPath(p.Path(sp), c) }
+func (p *Painter) fill(sp *scene.Path, c mygostyle.Color) { p.FillPath(p.Path(sp), c) }
 
 // stroke strokes a path of the scene with a pen, which MyGo strokes as SVG does. An opaque
 // line longer than piece device pixels is stroked in pieces (strokeLines).
-func (p *Painter) stroke(sp *scene.Path, c ui.Color, pn pen) {
+func (p *Painter) stroke(sp *scene.Path, c mygostyle.Color, pn pen) {
 	if c.A == 0 || !(pn.width > 0) {
 		return
 	}
@@ -420,7 +427,7 @@ func (p *Painter) Label(it *scene.Item, s style.Resolved) {
 			}
 			// underline draws a run's line, a fifteenth of its size thick and a tenth of it below
 			// the baseline, grown by grow on each side.
-			underline := func(r run, grow float32, c ui.Color) {
+			underline := func(r run, grow float32, c mygostyle.Color) {
 				x0, y0 := r.x-grow, r.y+r.size/10-grow
 				x1, y1 := r.x+r.width+grow, y0+max(1, r.size/15)+2*grow
 				p.FillPath(new(ui.Path).MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close(), c)
@@ -445,7 +452,7 @@ func (p *Painter) Label(it *scene.Item, s style.Resolved) {
 	}
 	if it.Rotate != 0 {
 		cx, cy := p.Point(it.At)
-		p.Transform(ui.Rotation(float32(it.Rotate)), cx, cy, draw)
+		p.Transform(ui.Rotation(float32(it.Rotate)).Around(cx, cy), draw)
 		return
 	}
 	draw()
@@ -453,7 +460,7 @@ func (p *Painter) Label(it *scene.Item, s style.Resolved) {
 
 // halo draws glyphs about where they go, r away in sixteen directions, in a color: MyGo
 // strokes no text, and this is near what SVG's stroke of it looks like.
-func (p *Painter) halo(glyphs []ui.Glyph, x, y, r float32, c ui.Color) {
+func (p *Painter) halo(glyphs []ui.Glyph, x, y, r float32, c mygostyle.Color) {
 	for i := range 16 {
 		a := float64(i) * math.Pi / 8
 		p.Glyphs(glyphs, x+r*float32(math.Cos(a)), y+r*float32(math.Sin(a)), c)

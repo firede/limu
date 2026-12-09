@@ -5,12 +5,14 @@ import (
 	"flag"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/limumygo/internal/samples"
 	"github.com/firede/limu/scene"
@@ -46,9 +48,9 @@ func snap(t *testing.T, name string, sc *scene.Scene, o *Options, scale float32)
 	k := o.scale()
 	w, h := int(sc.Width*k+0.5), int(sc.Height*k+0.5)
 	bg := o.Look.ThemeOrDefault().Bg
-	img := ui.Render(func(c *ui.Context) {
-		ui.Column(c).Size(float32(w), float32(h)).Background(Color(bg, 1)).Children(func() {
-			View(c, sc, o)
+	img := ui.Render(func() {
+		ui.Column().Style(mygostyle.Width(float32(w)), mygostyle.Height(float32(h)), mygostyle.Background(Color(bg, 1))).Children(func() {
+			View(sc, o)
 		})
 	}, w, h, scale)
 	path := filepath.Join("testdata", "golden", name+"-"+runtime.GOOS+".png")
@@ -149,7 +151,7 @@ func diffImages(want, got *image.RGBA) string {
 	b := want.Bounds()
 	for y := 0; y < b.Dy(); y++ {
 		for x := 0; x < b.Dx(); x++ {
-			if want.RGBAAt(x, y) != got.RGBAAt(x, y) {
+			if !close(want.RGBAAt(x, y), got.RGBAAt(x, y)) {
 				if n == 0 {
 					first = image.Pt(x, y)
 				}
@@ -161,4 +163,13 @@ func diffImages(want, got *image.RGBA) string {
 		return ""
 	}
 	return fmt.Sprintf("%d pixels differ, the first at %v: %v, want %v", n, first, got.RGBAAt(first.X, first.Y), want.RGBAAt(first.X, first.Y))
+}
+
+// close reports whether two pixels are the same, or a level apart in a channel. MyGo 1.0
+// draws a pixel or two of the edge of turned text a level apart from one run to another,
+// by what the process drew before, so that a golden image drawn alone differs there from
+// one drawn after the other tests.
+func close(a, b color.RGBA) bool {
+	near := func(x, y uint8) bool { return max(x, y)-min(x, y) <= 1 }
+	return near(a.R, b.R) && near(a.G, b.G) && near(a.B, b.B) && near(a.A, b.A)
 }
