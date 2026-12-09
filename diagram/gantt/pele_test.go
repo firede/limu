@@ -11,7 +11,7 @@ import (
 	"github.com/firede/limu/internal/jsdate"
 )
 
-// The fixtures are what Pele makes of the same cases; ./scripts/oracle.sh writes them. A
+// The fixtures are what Pele makes of the same cases; pele-oracle writes them. A
 // chart's model is written as the oracle writes Pele's, field by field, and so are the tasks
 // its getTasks schedules in each zone, so that any field that differs shows. Values JSON has
 // no words for are written as the oracle's enc writes them.
@@ -213,9 +213,7 @@ func TestParseMatchesPele(t *testing.T) {
 		Zones []string   `json:"zones"`
 		Cases []peleCase `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/gantt.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "gantt", &p)
 	if len(p.Cases) < 4000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}
@@ -273,9 +271,7 @@ func TestDatesMatchPele(t *testing.T) {
 	var p struct {
 		Zones []peleDates `json:"zones"`
 	}
-	if err := fixture.Load("testdata/pele/dates.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "gantt-dates", &p)
 	str := func(raw json.RawMessage) string {
 		var s string
 		json.Unmarshal(raw, &s)

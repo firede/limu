@@ -18,7 +18,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of tree views, read back out of its SVG as one line
-// per thing drawn, in the order drawn, with every number in full; ./scripts/oracle.sh writes
+// per thing drawn, in the order drawn, with every number in full; pele-oracle writes
 // it. The test writes the same lines from the scene.
 
 type peleRender struct {
@@ -39,10 +39,7 @@ var hostIcons = []string{"logos:react", "mdi:home", "material:typescript", "merm
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "treeview-render", &p)
 	if len(p.Cases) < 4000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

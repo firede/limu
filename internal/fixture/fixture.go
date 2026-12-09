@@ -1,15 +1,23 @@
-// Package fixture reads the fixtures internal/oracle writes from Pele: JSON, gzipped, beside
-// where the tests name them, and the numbers in them as the oracle writes them.
+// Package fixture reads the fixtures pele-oracle writes from Pele, for the tests to compare
+// with: JSON, gzipped, one for each of its suites, with the numbers in them as the oracle
+// writes them. fixtures.toml pins a release of pele-oracle, and ./scripts/fixtures.sh
+// downloads its fixtures into testdata/pele/<tag>. Where LIMU_FIXTURES is set, the fixtures
+// are read from that folder instead, as a local pele-oracle writes them.
 package fixture
 
 import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
+	"path/filepath"
+	"strings"
+	"testing"
 )
 
 // Origin is the version of Pele a fixture was written from, as the oracle records it, with
@@ -25,6 +33,67 @@ type Origin struct {
 // Node are not compared, as the oracle runs only on arm64 and a fixture holds what Pele makes
 // of its cases whichever Node runs it.
 var Pinned = Origin{Version: "1.13.0", Commit: "3a2f075ee0c3d914f0fad3545fc0f193693975ac"}
+
+// errAbsent is the error of a folder of fixtures that was not downloaded.
+var errAbsent = errors.New("the fixtures are not downloaded")
+
+// pinned is the value of a key of fixtures.toml, and the folder that holds the file, which
+// is the nearest one above the test that does.
+func pinned(key string) (value, root string, err error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", "", err
+	}
+	for {
+		data, err := os.ReadFile(filepath.Join(dir, "fixtures.toml"))
+		if err == nil {
+			for line := range strings.Lines(string(data)) {
+				if v, ok := strings.CutPrefix(strings.TrimSpace(line), key+" = \""); ok && strings.HasSuffix(v, "\"") {
+					return strings.TrimSuffix(v, "\""), dir, nil
+				}
+			}
+			return "", "", fmt.Errorf("no %s in %s", key, filepath.Join(dir, "fixtures.toml"))
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", "", errors.New("no fixtures.toml above the test")
+		}
+		dir = parent
+	}
+}
+
+// dir is the folder the fixtures are read from: LIMU_FIXTURES where it is set, and otherwise
+// the folder of the release fixtures.toml pins. Where that folder is not there, as in a copy
+// of the module that is not a checkout, or in one ./scripts/fixtures.sh has not run in, the
+// error is errAbsent.
+func dir() (string, error) {
+	if d := os.Getenv("LIMU_FIXTURES"); d != "" {
+		return d, nil
+	}
+	tag, root, err := pinned("tag")
+	if err != nil {
+		return "", err
+	}
+	d := filepath.Join(root, "testdata", "pele", tag)
+	if _, err := os.Stat(d); err != nil {
+		return "", fmt.Errorf("%w: %s holds none of pele-oracle %s; ./scripts/fixtures.sh downloads them", errAbsent, filepath.Dir(d), tag)
+	}
+	return d, nil
+}
+
+// Dir is the folder the fixtures are read from. It skips the test where the fixtures are not
+// downloaded, and fails it where the folder cannot be told.
+func Dir(t testing.TB) string {
+	t.Helper()
+	d, err := dir()
+	if errors.Is(err, errAbsent) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
 
 // Read is the JSON of the fixture at path, which is kept as path + ".gz".
 func Read(path string) ([]byte, error) {
@@ -63,8 +132,8 @@ func Check(data []byte) error {
 	return nil
 }
 
-// Load reads the fixture at path into v, after Check finds nothing wrong with it.
-func Load(path string, v any) error {
+// load reads the fixture at path into v, after Check finds nothing wrong with it.
+func load(path string, v any) error {
 	data, err := Read(path)
 	if err != nil {
 		return err
@@ -73,6 +142,19 @@ func Load(path string, v any) error {
 		return fmt.Errorf("%s: %v", path, err)
 	}
 	return json.Unmarshal(data, v)
+}
+
+// Load reads the fixture of a suite of pele-oracle, as "svg" or "flowchart-render", into v,
+// after Check finds nothing wrong with it. It skips the test where the fixtures are not
+// downloaded, and fails it where the fixture cannot be read.
+func Load(t testing.TB, name string, v any) {
+	t.Helper()
+	if err := load(filepath.Join(Dir(t), name+".json"), v); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%v; the fixtures of fixtures.toml's release, or of LIMU_FIXTURES, hold no %s", err, name)
+		}
+		t.Fatal(err)
+	}
 }
 
 // Number is a number as the oracle's enc writes it: as itself, or as {"$n": …} where JSON

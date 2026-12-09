@@ -8,7 +8,7 @@ import (
 )
 
 // The fixture of format is what Pele's formatter writes of values with specifiers of
-// d3-format; ./scripts/oracle.sh writes it, with the numbers JSON has no words for written as
+// d3-format; pele-oracle writes it, with the numbers JSON has no words for written as
 // the oracle's enc writes them.
 
 // decodeNumber reads a number as the oracle's enc writes it.
@@ -24,9 +24,7 @@ func TestFormatterMatchesPele(t *testing.T) {
 	var p struct {
 		Cases [][3]json.RawMessage `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/format.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "treemap-format", &p)
 	failed := 0
 	for _, c := range p.Cases {
 		var spec, want string

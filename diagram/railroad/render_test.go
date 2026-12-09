@@ -17,7 +17,7 @@ import (
 
 // The fixture is what Pele's render draws of railroad diagrams, read back out of its SVG as
 // one line per thing drawn, in the order drawn, with its numbers written out in full and moved
-// to where the scene has them; ./scripts/oracle.sh writes it. The test writes the same lines
+// to where the scene has them; pele-oracle writes it. The test writes the same lines
 // from the scene, its numbers as JavaScript's String writes them, and so compares them to the
 // last bit. Pele draws tracks with arcs and the dots at their ends as circles; the test draws
 // them again with scene.Path's ArcTo and Ellipse from Pele's numbers, and compares those paths
@@ -34,10 +34,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "railroad-render", &p)
 	if len(p.Cases) < 4000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

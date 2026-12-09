@@ -24,7 +24,7 @@ import (
 // puts bytes that are not UTF-8 at places in the source and expects the same scene, or the
 // same error, as with the U+FFFD that stand for them, and a scene of valid UTF-8 only.
 func TestInvalidUTF8IsReplacementCharacter(t *testing.T) {
-	paths, err := filepath.Glob("diagram/*/testdata/pele/render.json.gz")
+	paths, err := filepath.Glob(filepath.Join(fixture.Dir(t), "*-render.json.gz"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("no render fixtures: %v", err)
 	}

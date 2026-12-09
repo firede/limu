@@ -16,7 +16,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of Ishikawa diagrams, read back out of its SVG as
-// one line per thing drawn, in the order drawn, with every number in full; ./scripts/oracle.sh
+// one line per thing drawn, in the order drawn, with every number in full; pele-oracle
 // writes it. Pele draws the body of a diagram drawn across about a point of its own; the
 // oracle moves it to where it is on the page, as the scene holds it. Each label is written as
 // the point it is centered on and what is in it. The test writes the same lines from the
@@ -39,10 +39,7 @@ var hostIcons = []string{"fa:fa-car", "fa:fa-user", "fab:fa-github"}
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "ishikawa-render", &p)
 	if len(p.Cases) < 4000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

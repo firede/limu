@@ -20,7 +20,7 @@ import (
 
 // The fixture is what Pele's render draws of venn diagrams, read back out of its SVG as one
 // line per thing drawn, in the order drawn, with its numbers written out in full;
-// ./scripts/oracle.sh writes it. The test writes the same lines from the scene, its numbers as
+// pele-oracle writes it. The test writes the same lines from the scene, its numbers as
 // JavaScript's String writes them, and so compares them to the last bit.
 //
 // Where Pele writes the style an author gives a circle, an overlap or a text, the test works
@@ -40,10 +40,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "venn-render", &p)
 	if len(p.Cases) < 6000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

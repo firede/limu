@@ -10,7 +10,7 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixture is what Pele makes of the same cases; ./scripts/oracle.sh writes it: the tokens
+// The fixture is what Pele makes of the same cases; pele-oracle writes it: the tokens
 // and the tree of the text given to the parser of the notation its keyword names as it is,
 // and the model of the text as it comes out of Pele's parseSource.
 
@@ -319,9 +319,7 @@ func loadCases(t *testing.T) []peleCase {
 	var p struct {
 		Cases []peleCase `json:"cases"`
 	}
-	if err := fixture.Load("testdata/pele/railroad.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "railroad", &p)
 	return p.Cases
 }
 

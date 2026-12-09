@@ -7,7 +7,7 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixture is what Pele's laneLayout makes of the same graphs; ./scripts/oracle.sh writes
+// The fixture is what Pele's laneLayout makes of the same graphs; pele-oracle writes
 // it with the graphs-lanes suite.
 
 type peleLanes struct {
@@ -53,9 +53,7 @@ type peleLanes struct {
 
 func TestLanesMatchesPele(t *testing.T) {
 	var p peleLanes
-	if err := fixture.Load("testdata/pele/lanes.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "graphs-lanes", &p)
 	if len(p.Cases) < 600 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

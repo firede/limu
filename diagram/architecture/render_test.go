@@ -18,7 +18,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of architecture diagrams, read back out of its SVG
-// as one line per thing drawn, in the order drawn, with every number in full; ./scripts/oracle.sh
+// as one line per thing drawn, in the order drawn, with every number in full; pele-oracle
 // writes it. Pele draws the body of a diagram about a point of its own and the inside of a
 // node about the node; the oracle moves them to where they are on the page, as the scene holds
 // them. Each label is written as the point it is centered on and what is in it. The test
@@ -39,10 +39,7 @@ var hostIcons = []string{"logos:aws-lambda", "mdi:home", "star", "database", "fa
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "architecture-render", &p)
 	if len(p.Cases) < 4000 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

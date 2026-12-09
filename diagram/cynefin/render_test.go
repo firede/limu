@@ -16,7 +16,7 @@ import (
 
 // The fixture is what Pele's render draws of Cynefin diagrams, read back out of its SVG as
 // one line per thing drawn, in the order drawn, with its numbers written out in full;
-// ./scripts/oracle.sh writes it. The test writes the same lines from the scene, its numbers
+// pele-oracle writes it. The test writes the same lines from the scene, its numbers
 // as JavaScript writes them, so that a difference in the last bit shows. Pele's path data,
 // arcs and all, is read with scene.ParsePath and written out again as the scene's paths are.
 
@@ -34,10 +34,7 @@ type peleRender struct {
 func loadRender(t *testing.T) (*peleRender, *fixture.Drawings) {
 	t.Helper()
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "cynefin-render", &p)
 	return &p, f
 }
 

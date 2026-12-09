@@ -15,7 +15,7 @@ import (
 )
 
 // The fixture is what Pele's render draws of info diagrams, read back out of its SVG as one
-// line per thing drawn, with every number in full; ./scripts/oracle.sh writes it. Pele draws
+// line per thing drawn, with every number in full; pele-oracle writes it. Pele draws
 // in each case, in place of its own name and version, the text limu draws that the case
 // gives. Each label is written as the point it is centered on and what is in it. The test
 // writes the same lines from the scene.
@@ -32,10 +32,7 @@ type peleRender struct {
 
 func TestLayoutMatchesPele(t *testing.T) {
 	var p peleRender
-	f, err := fixture.LoadDrawings("testdata/pele/render.json", &p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := fixture.LoadDrawings(t, "info-render", &p)
 	if len(p.Cases) < 600 {
 		t.Fatalf("only %d cases", len(p.Cases))
 	}

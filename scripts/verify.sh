@@ -2,11 +2,17 @@
 # Runs every check of the repository: go vet, gofmt and the tests, which compare what limu
 # does with fixtures written from Pele and with golden files, in limu's module and in the
 # limumygo module, which ./... does not reach, with its playground's shell for browsers,
-# which only a build for js/wasm compiles. Works offline once limumygo's modules are
-# downloaded, from any directory; Node and Pele are needed only to write the fixtures anew
-# (scripts/oracle.sh).
+# which only a build for js/wasm compiles. Works offline once limumygo's modules and the
+# fixtures (scripts/fixtures.sh) are downloaded, from any directory. Where LIMU_FIXTURES names
+# a folder of fixtures, as a pele-oracle's out/, the tests read them from there, and none
+# are downloaded.
 set -eu
 cd "$(dirname "$0")/.."
+# The tests skip what they compare with Pele where the fixtures are not there, so they are
+# downloaded first.
+if [ -z "${LIMU_FIXTURES:-}" ]; then
+	./scripts/fixtures.sh
+fi
 go vet ./...
 # The files of the repository, those not yet added to it among them, but not those of
 # worktrees kept inside it, which .gitignore leaves out, nor those deleted and not yet

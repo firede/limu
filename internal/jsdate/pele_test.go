@@ -11,7 +11,7 @@ import (
 )
 
 // The fixture is what V8, running Pele, makes of the same dates in each zone;
-// ./scripts/oracle.sh writes it. A null is NaN.
+// pele-oracle writes it. A null is NaN.
 
 type zoneCases struct {
 	Zone   string               `json:"zone"`
@@ -50,9 +50,7 @@ func TestDatesMatchV8(t *testing.T) {
 	var p struct {
 		Zones []zoneCases `json:"zones"`
 	}
-	if err := fixture.Load("testdata/pele/jsdate.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "jsdate", &p)
 	for _, zc := range p.Zones {
 		loc, err := time.LoadLocation(zc.Zone)
 		if err != nil {

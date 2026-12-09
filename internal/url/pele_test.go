@@ -6,7 +6,7 @@ import (
 	"github.com/firede/limu/internal/fixture"
 )
 
-// The fixtures are what Pele makes of the same cases; ./scripts/oracle.sh writes them.
+// The fixtures are what Pele makes of the same cases; pele-oracle writes them.
 
 func TestSanitizeMatchesPele(t *testing.T) {
 	var p struct {
@@ -23,9 +23,7 @@ func TestSanitizeMatchesPele(t *testing.T) {
 			InternalMail bool `json:"internalMail"`
 		} `json:"url"`
 	}
-	if err := fixture.Load("testdata/pele/url.json", &p); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Load(t, "url", &p)
 	if len(p.URL) < 1000 {
 		t.Fatalf("only %d cases", len(p.URL))
 	}

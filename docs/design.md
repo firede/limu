@@ -416,34 +416,48 @@ A few differences from Pele are on purpose, or known and left alone.
 ## Testing
 
 `./scripts/verify.sh` runs `go vet`, `gofmt` and the tests in limu's module and in
-limumygo's. Once limumygo's dependencies are downloaded, it works offline. CI runs it on
+limumygo's. It downloads the fixtures first. Once they and limumygo's dependencies are
+downloaded, it works offline. CI runs it on
 amd64 with `GOAMD64` at v1 and at v3, and on arm64, because a product that should stay apart
 from a sum only fails where Go fuses it. On Linux, the limumygo tests need Pango
 (`libpangocairo-1.0-0`), since MyGo sets text with it there.
 
 ### The oracle
 
-The tests compare with fixtures written from Pele's own sources.
+The tests compare with fixtures written from Pele's own sources by
+[pele-oracle](https://github.com/firede/pele-oracle), which limu and
+[limu-rs](https://github.com/firede/limu-rs) share. It runs Pele's TypeScript with Node,
+over the cases of each of its suites, and writes one fixture for each suite, `x.json.gz` for
+the suite `x`. Each of its releases holds the fixtures of one version of Pele in an archive.
 
 ```sh
-./scripts/oracle.sh ../pele [suite…]
+./scripts/fixtures.sh
 ```
 
-The script runs Pele's TypeScript with Node 24, with nothing to install, over the cases of
-each suite in `internal/oracle/suites`, and writes the fixtures to the packages'
-`testdata/pele`. The tests then run without Node. Most suites build their cases from Pele's
-tests and documents (`lib/corpus.mjs`) and from mutations of them (`lib/mutate.mjs`), and
-`internal/oracle/cases` holds the cases of the first few. What the suites share is in
-`internal/oracle/lib`, such as how values and errors are written (`value.mjs`) and how
-Pele's SVG is read back with the caps and joins a browser cascades (`svg.mjs`). A suite
-named `x` writes `x.json` in the package `x`, and `x-y` writes `y.json` there. `run.mjs`
-lists the suites named otherwise. The oracle runs only on arm64, because the trigonometry
-fixtures hold the last bits V8 gives there. It exits with code 2 for an unknown suite or a
-path that isn't a checkout of Pele, and leaves a fixture whose content hasn't changed alone.
+`fixtures.toml` pins a release by its tag and the SHA-256 of its archive. The script
+downloads the archive, checks it, and unpacks it into `testdata/pele/<tag>`, which git
+ignores. It does nothing once the fixtures are there, and the tests then run offline, without
+Node. The fixtures are about 46 MB, and they are kept out of the repository so that the
+module a program downloads to build with limu holds none of them.
+
+A test reads a fixture by its suite's name, as `fixture.Load(t, "flowchart", &v)`. Where the
+fixtures aren't downloaded, as in the copy of the module that Go keeps for a program that
+requires limu, the test is skipped. `verify.sh` downloads them before it runs the tests, so
+that it skips none.
+
+A change to a suite is made in pele-oracle. To try fixtures that aren't released yet, write
+them there and set `LIMU_FIXTURES` to the folder that holds them.
+
+```sh
+LIMU_FIXTURES=../pele-oracle/out go test ./...
+```
+
+Once pele-oracle releases them, `fixtures.toml` pins the new tag and its SHA-256.
 
 Most diagrams' tests compare what Pele's SVG draws, read back as one line per thing drawn,
-with lines written from limu's scene. A fixture of drawings, `render.json`, holds the lines
-of its first cases (`fixture.FullCases`, the same as `FULL` in `run.mjs`) and a digest of
+with lines written from limu's scene. A fixture of drawings, that of a suite named
+`x-render`, holds the lines of its first cases (`fixture.FullCases`, the same as `FULL` in
+pele-oracle's `run.mjs`) and a digest of
 the lines of each case after them, and a test compares the digest of the lines it writes.
 Some tests read Pele's lines through limu's own code first, as for the author's style or the
 arcs of a path, and give that reading to `Drawings.Diff`. Their suite keeps in full, beside
@@ -463,8 +477,9 @@ limu's reading of the color, and the other lines are written from the scene with
 palette, with the author's own style. The switch is checked in `themeonly_test.go` and in
 limumygo's tests, which draw diagrams with style lines, classes, casings and palettes with
 `ThemeOnly` set and compare them with the same diagrams without those lines.
-`./scripts/oracle.sh --full` also writes every case's lines beside the fixture, in a file
-git ignores, to find which line differs from a digest. The fixture is still what the tests
+To find which line differs from a digest, pele-oracle's `./scripts/oracle.sh --full` also
+writes every case's lines beside the fixture in its `out/`, and a test run with
+`LIMU_FIXTURES` set to that folder names the line. The fixture is still what the tests
 compare with. The render suites of pie charts, treemaps and flowcharts include cases with a
 padding of 0, 2.5 and 20.
 
@@ -480,15 +495,11 @@ fonts draw it, since its golden images measure with the fonts they draw with.
 
 Pele writes what's inside a node or a group relative to the group's origin, while the scene
 holds every position on the page, and a number moved from one to the other can round the
-other way at two decimals. A suite that needs it sets `limuExactNumbers` while Pele draws.
-The oracle's hooks then have Pele write its numbers in full, for the suite to move as the
-scene's are moved and round as Pele does. What the oracle patches into Pele's sources is
-listed in a table at the top of `internal/oracle/hooks.mjs`. Each patch must find what it
-replaces exactly as many times as it says, or the oracle fails. The patches write a label
-Pele draws as `<limu-label x y align attrs data n/>` and a marker as
-`<limu-marker type x y dx dy color n/>`, right before Pele's own markup for it, where `n` is
-how many UTF-16 code units that markup takes. `internal/oracle/lib/limu.mjs` writes and
-reads them.
+other way at two decimals. A suite that needs it has the oracle's hooks make Pele write
+its numbers in full, for the suite to move as the scene's are moved and round as Pele does.
+The hooks also write where a label and a marker are before Pele's own markup for each, so
+that a suite reads them as the scene holds them. pele-oracle's documents say what its hooks
+patch into Pele's sources.
 
 The outlines of `diagram/internal/draw` are compared with Pele's number for number where
 Pele draws with lines and curves. A circle, an ellipse, a box with corners of its own and a
