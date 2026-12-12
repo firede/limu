@@ -3,7 +3,6 @@ package main
 import (
 	"image/color"
 	"math"
-	"slices"
 	"strings"
 	"testing"
 
@@ -32,13 +31,7 @@ func testerFor(t *testing.T, a *app) *ui.Tester {
 		if e := tt.StaticEffects(); len(e) > 0 {
 			t.Errorf("effects that follow nothing: %v", e)
 		}
-		// MyGo 1.0.0-beta.8's editor reports itself: it writes its own signal of changes,
-		// which State.Version follows, as a frame finds its buffer changed by the app, as
-		// by an example loaded. Those are MyGo's to mend, and only the view's are checked.
-		w := slices.DeleteFunc(slices.Clone(tt.OwnedWrites()), func(at string) bool {
-			return strings.Contains(at, "/github.com/egoist/mygo@")
-		})
-		if len(w) > 0 {
+		if w := tt.OwnedWrites(); len(w) > 0 {
 			t.Errorf("signals written by what does not own them: %v", w)
 		}
 	})
