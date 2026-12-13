@@ -1,8 +1,10 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/firede/limu/limumygo"
 	"github.com/firede/limu/style"
 )
 
@@ -17,11 +19,9 @@ type appearance struct {
 	Diagram style.Look
 	UI      *ui.Theme
 	Code    *editor.Theme
-	// Track and Knob are the colors of a segmented control, as the website's: the track
-	// the segments are in, and the pill behind the one chosen.
-	Track, Knob ui.Color
-	// Strong is the color of text that stands out, as a segment chosen.
-	Strong ui.Color
+	// Options are what limumygo draws a diagram with in the appearance. They are made
+	// once, so that a diagram is drawn again only when the appearance is another.
+	Options *limumygo.Options
 }
 
 // The names of the appearances, as the Appearance menu lists them and the settings keep
@@ -77,8 +77,8 @@ var kohuDark = palette{
 	diagram: style.KohuDark,
 }
 
-// appearances are the appearances of the site's themes, made once, so that an
-// appearance stays the same from frame to frame, as what was drawn in it is kept by it.
+// appearances are the appearances of the site's themes, made once, so that an appearance
+// is the same value each time it is asked for, as what was drawn in it is kept by it.
 var appearances = map[string]*appearance{
 	appearanceLight: kohu.appearance(appearanceLight),
 	appearanceDark:  kohuDark.appearance(appearanceDark),
@@ -97,8 +97,9 @@ func appearanceNamed(name string, dark bool) *appearance {
 }
 
 func (p palette) appearance(name string) *appearance {
-	return &appearance{Name: name, Dark: p.dark, Diagram: style.Look{Theme: p.diagram()}, UI: p.uiTheme(), Code: p.codeTheme(),
-		Track: ui.Hex(p.panel), Knob: ui.Hex(p.line), Strong: ui.Hex(p.paper)}
+	look := style.Look{Theme: p.diagram()}
+	return &appearance{Name: name, Dark: p.dark, Diagram: look, UI: p.uiTheme(), Code: p.codeTheme(),
+		Options: &limumygo.Options{Fonts: limumygo.DefaultFonts, Look: look}}
 }
 
 // knownAppearance reports whether name is one of the appearances.
@@ -117,7 +118,7 @@ func knownAppearance(name string) bool {
 // of its own for a hovered or pressed control; they are the accent mixed with the
 // strongest text's. What calls for attention is in the amber of the diagram's critical.
 func (p palette) uiTheme() *ui.Theme {
-	c := ui.Hex
+	c := s.Hex
 	t := ui.LightTheme()
 	if p.dark {
 		t = ui.DarkTheme()
@@ -136,7 +137,7 @@ func (p palette) uiTheme() *ui.Theme {
 	t.AccentText = c(p.accentInk)
 	t.Danger = c(p.red)
 	critical := p.diagram().Critical
-	t.Warning = ui.RGB(critical.R, critical.G, critical.B)
+	t.Warning = s.RGB(critical.R, critical.G, critical.B)
 	t.Success = c(p.green)
 	t.Selection = c(p.selection)
 	t.Focus = c(p.accent)
@@ -147,9 +148,9 @@ func (p palette) uiTheme() *ui.Theme {
 	return t
 }
 
-func mixUI(a, b ui.Color, f float64) ui.Color {
+func mixUI(a, b s.Color, f float64) s.Color {
 	m := func(x, y uint8) uint8 { return uint8(float64(x)*(1-f) + float64(y)*f + 0.5) }
-	return ui.RGB(m(a.R, b.R), m(a.G, b.G), m(a.B, b.B))
+	return s.RGB(m(a.R, b.R), m(a.G, b.G), m(a.B, b.B))
 }
 
 // codeTheme is the editor's theme in the colors of p, each kind of token in the color the
@@ -157,7 +158,7 @@ func mixUI(a, b ui.Color, f float64) ui.Color {
 // punctuation, and front matter and directives, which say how to draw the rest, as the
 // keys of front matter.
 func (p palette) codeTheme() *editor.Theme {
-	c := ui.Hex
+	c := s.Hex
 	t := p.uiTheme()
 	th := editor.DefaultTheme(t)
 	th.Background = c(p.ink)

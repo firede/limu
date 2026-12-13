@@ -25,7 +25,7 @@ func pageURL() string {
 
 // main shows the playground in the page that loads it, with the text of the URL's
 // fragment, or the first example. A link followed to the page while it is open, which
-// changes only the fragment, shows its text. Once the first frame shows what the text
+// changes only the fragment, shows its text. Once the window shows what the text
 // made, it tells the page, which dispatches limu:playground-shown on the document and
 // takes away what it showed while loading.
 func main() {
@@ -35,7 +35,7 @@ func main() {
 	}
 	a := newApp(src, appearanceSystem)
 	if split, ok := storedSplit(); ok {
-		a.split, a.keptSplit = split, split
+		a.split.Set(split)
 	}
 	a.rememberSplit = storeSplit
 	mygo.App.WhenReady(func() {

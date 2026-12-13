@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/firede/limu/diagram"
@@ -50,33 +51,49 @@ const (
 	viewSVG
 )
 
-// app is the playground's state, kept across frames and read and changed on the main
-// thread. A desktop and a browser show the same app; what differs between them, how a
-// file is downloaded, the address a link goes to and whether the appearance is chosen in
-// the window, is in desktop.go and web.go.
-type app struct {
-	// win is the window, nil without one, as with -png and in tests.
-	win *mygo.Window
-	// post runs a function on the main thread and builds the window again, as win.Update
-	// does. When it is nil, text is laid out in the frame that asks for it, as without a
-	// window, where no other goroutine can hand a result back.
-	post func(func())
-
-	buf  *editor.Buffer
-	code *editor.State
-
-	plan       planner
-	split      float32 // the percentage of the window the editor takes
-	shows      int     // the output pane's view: viewDiagram or viewSVG
-	appearance string  // the name of the appearance chosen
-
-	// What the newest result showed: the scene of the last text that read, kept while the
-	// text is in error, and the error.
+// An outcome is what the newest result showed: the scene of the last text that read, kept
+// while the text is in error, with its type and how long it took, and the error. One is
+// never changed once it is made, so that a signal of them tells a new one from the last.
+type outcome struct {
 	scene   *scene.Scene
 	typ     diagram.Type
 	took    time.Duration
 	blank   bool
 	problem *problem
+}
+
+// app is the playground's state, read and changed on the main thread. MyGo runs the view
+// once, so what the view shows is kept in signals, which the elements that read them
+// follow. A desktop and a browser show the same app; what differs between them, how a file
+// is downloaded, the address a link goes to and whether the appearance is chosen in the
+// window, is in desktop.go and web.go.
+type app struct {
+	// win is the window, nil without one, as with -png and in tests.
+	win *mygo.Window
+	// post runs a function on the main thread, as win.Update does. When it is nil, text is
+	// laid out where it is asked for, as without a window, where no other goroutine can
+	// hand a result back.
+	post func(func())
+	// c is the context of the window the view was made in, for what handlers ask of it.
+	c *ui.Context
+
+	buf    *editor.Buffer
+	code   *editor.State
+	editor ui.Element // the editor of the text, to give it the keyboard focus
+
+	plan      planner
+	paneWidth *ui.Signal[float32] // the width of the output pane, in whole DIPs
+	wake      func()              // cancels the timer of an edit waiting to be laid out
+
+	split      *ui.Signal[float32] // the percentage of the window the editor takes
+	shows      *ui.Signal[int]     // the output pane's view: viewDiagram or viewSVG
+	appearance *ui.Signal[string]  // the name of the appearance chosen
+	// look is the appearance chosen, System following the window's theme as the system
+	// sets it. The view makes it.
+	look *ui.Memo[*appearance]
+
+	out     *ui.Signal[*outcome]
+	hovered *ui.Signal[string] // the item under the pointer, as the status bar says it
 
 	// The SVG of the scene in an appearance, written when the SVG view shows.
 	svgBuf  *editor.Buffer
@@ -87,31 +104,32 @@ type app struct {
 	}
 	svgDoc string
 
-	hovered     string // the item under the pointer, as the status bar says it
-	notice      string // a message for a toast in the next frame
-	focusEditor bool   // give the editor the keyboard focus in the next frame
-
-	// shown, when set, is called once, in the first frame that shows what the text made:
-	// a diagram, an error, or nothing for blank text. The page that loads the playground in
+	// shown, when set, is called once, when the window first shows what the text made: a
+	// diagram, an error, or nothing for blank text. The page that loads the playground in
 	// a browser waits for it.
 	shown func()
 	// remember, when set, keeps the text and the appearance for the next run, as the
 	// desktop's settings do.
 	remember func(src, appearance string)
 	// rememberSplit, when set, keeps the split when it changes, as the browser's shell
-	// does, for the next visit. keptSplit is the split it was last given.
+	// does, for the next visit.
 	rememberSplit func(split float32)
-	keptSplit     float32
 }
 
 // newApp is the playground with a text and an appearance.
 func newApp(src, appearance string) *app {
+	if !knownAppearance(appearance) {
+		appearance = appearanceSystem
+	}
 	a := &app{
 		buf:        editor.NewBuffer(src),
 		plan:       planner{delay: editDelay},
-		split:      defaultSplit,
-		keptSplit:  defaultSplit,
-		appearance: appearance,
+		paneWidth:  ui.NewSignal[float32](0),
+		split:      ui.NewSignal[float32](defaultSplit),
+		shows:      ui.NewSignal(viewDiagram),
+		appearance: ui.NewSignal(appearance),
+		out:        ui.NewSignal(&outcome{}),
+		hovered:    ui.NewSignal(""),
 	}
 	a.buf.SetLanguage(mermaid.Language)
 	// Neither editor scrolls past its last line: a text that fits its pane does not scroll.
@@ -119,176 +137,242 @@ func newApp(src, appearance string) *app {
 	a.svgBuf = editor.NewBuffer("")
 	a.svgBuf.SetLanguage(editor.LanguageFor("diagram.svg"))
 	a.svgCode = &editor.State{Buffer: a.svgBuf, Label: "SVG", ReadOnly: true, SoftWrap: true, NoScrollPastEnd: true}
-	if !knownAppearance(a.appearance) {
-		a.appearance = appearanceSystem
-	}
 	return a
 }
 
-// look is the appearance chosen, System following the window's theme as the system sets
-// it, which the frame has until SetTheme replaces it.
-func (a *app) look(c *ui.Context) *appearance {
-	return appearanceNamed(a.appearance, c.Theme().Dark)
-}
+// state is what the newest result showed.
+func (a *app) state() *outcome { return a.out.Peek() }
 
 // view is the playground: the text and what limu makes of it, side by side, or the text
 // above in a narrow window, each under a bar of its own; and the status bar under them.
-func (a *app) view(c *ui.Context) {
-	ap := a.look(c)
-	c.SetTheme(ap.UI)
-	a.code.Theme, a.svgCode.Theme = ap.Code, ap.Code
-	if a.notice != "" {
-		c.Toast(a.notice)
-		a.notice = ""
+func (a *app) view() {
+	c := ui.Current()
+	a.c = c
+	// The window is in the theme of the appearance chosen, and System has it follow the
+	// system's appearance between the two. The controls take their colors from the theme
+	// through style.Palette, so only what has a theme of its own is told of a change: the
+	// editors, here, and the diagram, which reads look.
+	ui.Effect(func() {
+		if ap, ok := appearances[a.appearance.Get()]; ok {
+			c.SetTheme(ap.UI)
+		} else {
+			c.SetThemes(appearances[appearanceLight].UI, appearances[appearanceDark].UI)
+		}
+	})
+	a.look = ui.NewMemo(func() *appearance { return appearanceNamed(a.appearance.Get(), c.Theme().Dark) })
+	ui.Effect(func() {
+		ap := a.look.Get()
+		a.code.Theme, a.svgCode.Theme = ap.Code, ap.Code
+		a.code.Refresh()
+		a.svgCode.Refresh()
+	})
+	// The text is laid out when it changes, a moment after the last edit, and when the
+	// width its diagram has changes.
+	ui.Watch(func() [2]float64 {
+		return [2]float64{float64(a.code.Version()), float64(a.paneWidth.Get())}
+	}, func(_, _ [2]float64) { a.layout() })
+	if a.rememberSplit != nil {
+		// The first value is the split the app was given, which is kept already.
+		ui.Watch(a.split.Get, func(split, last float32) {
+			if last != 0 {
+				a.rememberSplit(split)
+			}
+		})
 	}
-	a.hovered = ""
-	root := ui.Column(c).Fill().Background(ap.UI.Background)
-	w := root.LayoutBounds().W
-	root.Children(func() {
+	ui.Watch(func() bool {
+		o := a.out.Get()
+		return o.scene != nil || o.blank || o.problem != nil
+	}, func(made, _ bool) {
+		if made && a.shown != nil {
+			shown := a.shown
+			a.shown = nil
+			shown()
+		}
+	})
+	size := c.Size()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		text := func() {
-			ui.Column(c).Fill().Children(func() {
-				a.toolbar(c, ap)
-				ed := editor.View(c, a.code).Grow(1).FillWidth()
-				if a.focusEditor {
-					ed.Focus()
-					a.focusEditor = false
-				}
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				a.toolbar()
+				editor.View(a.code).Style(s.Grow(1), s.Width(s.Fill)).Ref(&a.editor)
 			})
 		}
-		output := func() { a.output(c, ap) }
-		var split ui.Element
-		if w > 0 && w < narrowWidth {
-			split = ui.SplitVerticalPercent(c, &a.split, text, output)
-		} else {
-			split = ui.SplitPercent(c, &a.split, text, output)
-		}
-		split.Grow(1).FillWidth().MinHeight(0)
-		a.statusBar(c, ap)
+		// The panes are made anew when the window turns narrow or wide, and keep what they
+		// show, which is the app's.
+		ui.DynamicOn(func() bool {
+			w := size.Get().Width
+			return w > 0 && w < narrowWidth
+		}, func(narrow bool) {
+			split := ui.SplitPercent
+			if narrow {
+				split = ui.SplitVerticalPercent
+			}
+			split(a.split, text, a.output).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+		})
+		a.statusBar()
 	})
-	if a.rememberSplit != nil && a.split != a.keptSplit {
-		a.keptSplit = a.split
-		a.rememberSplit(a.split)
-	}
-	if a.shown != nil && (a.scene != nil || a.blank || a.problem != nil) {
-		shown := a.shown
-		a.shown = nil
-		shown()
-	}
 }
 
 // toolbar is the bar over the text, as high as the bar over the output: the Examples menu,
 // which replaces the text, and on a desktop the appearances.
-func (a *app) toolbar(c *ui.Context, ap *appearance) {
-	t := ap.UI
-	ui.Toolbar(c, func() {
-		ui.MenuButton(c, "Examples", func(m *ui.Menu) { examplesMenu(m, a.load) })
+func (a *app) toolbar() {
+	ui.Toolbar(func() {
+		ui.MenuButton("Examples", func(m *ui.Menu) { examplesMenu(m, a.load) })
 		if appearanceMenu {
-			ui.Spacer(c)
-			ui.MenuButton(c, "Appearance", func(m *ui.Menu) {
+			ui.Spacer()
+			ui.MenuButton("Appearance", func(m *ui.Menu) {
 				for i, name := range appearanceNames {
 					if i == 1 {
 						m.Separator()
 					}
-					if m.Item(name).Checked(name == a.appearance).Chosen() {
+					m.Item(name).Checked(name == a.appearance.Peek()).OnClick(func() {
 						a.setAppearance(name)
-					}
+					})
 				}
 			})
 		}
-	}).Label("Text").FillWidth().Height(barHeight).Padding(4, 8).Background(t.Background).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+	}).Label("Text").Style(s.Width(s.Fill), s.Height(barHeight), s.Padding(4, 8), s.Background(s.Palette.Background), s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 1, 0))
 }
+
+// The kinds of what the output pane shows under its bar.
+const (
+	paneWaiting = iota // nothing laid out yet
+	paneBlank          // a blank text
+	paneProblem        // a text in error, with no diagram of an older text to show
+	paneDiagram
+	paneSVG
+)
 
 // output is the pane of what limu makes of the text: the diagram, or its SVG, under a bar
 // of the views and of what can be done with the diagram, Copy link and Download, which are
 // icons, so that the bar fits a narrow pane. The SVG has no button to copy it: its view is
 // an editor that is only read, whose text is selected and copied as any text is.
-func (a *app) output(c *ui.Context, ap *appearance) {
-	t := ap.UI
-	pane := ui.Column(c).Fill()
-	// The width the diagram has is the pane's, from the frame before, less the room about
-	// it. When it changes, the diagram is laid out again to fit it.
-	a.layout(c, math.Floor(float64(pane.LayoutBounds().W))-2*pad)
+func (a *app) output() {
+	pane := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
+	// The width the diagram has is the pane's, less the room about it. When it changes,
+	// the diagram is laid out again to fit it.
+	size := pane.Size()
+	ui.Watch(func() float32 { return float32(math.Floor(float64(size.Get().Width))) }, func(w, _ float32) { a.paneWidth.Set(w) })
 	pane.Children(func() {
-		ui.Toolbar(c, func() {
-			segmented(c, ap, &a.shows, "Diagram", "SVG").Label("View")
-			ui.Spacer(c)
-			if iconButton(c, linkIcon, "Copy link").Tooltip("Copy a link that opens this diagram in the playground").Clicked() {
-				a.share(c)
-			}
-			iconButton(c, downloadIcon, "Download").Tooltip("Download the diagram").Menu(func(m *ui.Menu) {
-				if m.Item("SVG").Disabled(a.scene == nil).Chosen() {
-					a.downloadSVG(ap)
-				}
-				if m.Item("PNG").Disabled(a.scene == nil).Chosen() {
-					a.downloadPNG(ap)
-				}
+		ui.Toolbar(func() {
+			segmented(a.shows, "Diagram", "SVG").Label("View")
+			ui.Spacer()
+			iconButton(linkIcon, "Copy link").Tooltip("Copy a link that opens this diagram in the playground").OnClick(func() {
+				a.share()
 			})
-		}).Label("Output").FillWidth().Height(barHeight).Padding(4, 8).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
-		switch {
-		case a.scene == nil:
-			ui.Column(c).Grow(1).FillWidth().Center().Padding(24).Gap(6).Children(func() {
-				switch {
-				case a.blank:
-					ui.Text(c, "Nothing to draw yet").FontSize(t.Rem(1.15)).Bold()
-					ui.Text(c, "Type a diagram's text, or choose one of the Examples.").TextColor(t.TextMuted)
-				case a.problem != nil:
-					ui.Text(c, "No diagram").FontSize(t.Rem(1.15)).Bold()
-					ui.Text(c, "The diagram shows here once its text reads.").TextColor(t.TextMuted)
-				default:
-					ui.Text(c, "Laying out…").TextColor(t.TextMuted)
-				}
+			iconButton(downloadIcon, "Download").Tooltip("Download the diagram").Menu(func(m *ui.Menu) {
+				none := a.state().scene == nil
+				m.Item("SVG").Disabled(none).OnClick(func() {
+					a.downloadSVG(a.look.Peek())
+				})
+				m.Item("PNG").Disabled(none).OnClick(func() {
+					a.downloadPNG(a.look.Peek())
+				})
 			})
-		case a.shows == viewDiagram:
-			a.diagram(c, ap, float32(math.Floor(float64(pane.LayoutBounds().W))))
-		default:
-			a.ensureSVG(ap)
-			editor.View(c, a.svgCode).Grow(1).FillWidth()
-		}
-	})
-}
-
-// diagram shows the scene in a scroll view, centered in the pane while it is narrower, and
-// dimmed while the text is in error, as it is then the drawing of an older text.
-func (a *app) diagram(c *ui.Context, ap *appearance, paneWidth float32) {
-	ui.ScrollBoth(c).Grow(1).FillWidth().Children(func() {
-		ui.Row(c).Padding(pad).MinWidth(paneWidth).Justify(ui.Center).AlignItems(ui.Start).Children(func() {
-			w := limumygo.View(c.Key("diagram"), a.scene, &limumygo.Options{Fonts: limumygo.DefaultFonts, Look: ap.Diagram})
-			w.Label(typeTitle(a.typ) + " diagram")
-			if a.problem != nil {
-				w.Element().Opacity(0.35)
+		}).Label("Output").Style(s.Width(s.Fill), s.Height(barHeight), s.Padding(4, 8), s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 1, 0))
+		// What is under the bar is made anew when its kind changes, and not when another
+		// scene of the same kind comes, which the diagram and the SVG follow.
+		ui.DynamicOn(func() int {
+			switch o := a.out.Get(); {
+			case o.scene != nil && a.shows.Get() == viewDiagram:
+				return paneDiagram
+			case o.scene != nil:
+				return paneSVG
+			case o.blank:
+				return paneBlank
+			case o.problem != nil:
+				return paneProblem
 			}
-			if it := w.Hovered(); it != nil {
-				a.hovered = describe(it)
+			return paneWaiting
+		}, func(kind int) {
+			switch kind {
+			case paneDiagram:
+				a.diagram()
+			case paneSVG:
+				ui.Effect(func() { a.ensureSVG(a.out.Get().scene, a.look.Get()) })
+				editor.View(a.svgCode).Style(s.Grow(1), s.Width(s.Fill))
+			default:
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(6)).Children(func() {
+					// A title is a little larger than the window's text, whatever its theme.
+					title := s.Of(s.FontSize(func() float32 { return a.c.Theme().Rem(1.15) }), s.FontWeight(s.Bold))
+					muted := s.TextColor(s.Palette.TextMuted)
+					switch kind {
+					case paneBlank:
+						ui.Text("Nothing to draw yet").Style(title)
+						ui.Text("Type a diagram's text, or choose one of the Examples.").Style(muted)
+					case paneProblem:
+						ui.Text("No diagram").Style(title)
+						ui.Text("The diagram shows here once its text reads.").Style(muted)
+					default:
+						ui.Text("Laying out…").Style(muted)
+					}
+				})
 			}
 		})
 	})
 }
 
-func (a *app) statusBar(c *ui.Context, ap *appearance) {
-	t := ap.UI
-	ui.Row(c).FillWidth().Padding(5, 12).Gap(16).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Role(ui.RoleStatus).Children(func() {
-		switch p := a.problem; {
-		case p != nil && p.Located:
-			b := ui.Box(c).Role(ui.RoleButton).Label(p.Status).Focusable().Cursor(ui.CursorPointer).Tooltip(p.Detail).Shrink(1)
-			b.Children(func() { ui.Text(c, p.Status).FontSize(12).TextColor(t.Danger).MaxLines(1) })
-			if b.Clicked() {
-				a.code.GoTo(a.buf.Pos(p.Start))
-				a.code.Select(p.Start, p.End)
-				a.focusEditor = true
+// diagram shows the scene in a scroll view, centered in the pane while it is narrower, and
+// dimmed while the text is in error, as it is then the drawing of an older text. It follows
+// the scene and the appearance: another scene, or another look, is drawn in the same
+// element.
+func (a *app) diagram() {
+	ui.ScrollView().Style(s.Overflow(s.ScrollBoth), s.Grow(1), s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Padding(pad), s.MinWidth(a.paneWidth), s.Justify(s.Center), s.Align(s.Start)).Children(func() {
+			w := limumygo.ViewFunc(
+				func() *scene.Scene { return a.out.Get().scene },
+				func() *limumygo.Options { return a.look.Get().Options },
+			)
+			w.Element().Label(func() string { return typeTitle(a.out.Get().typ) + " diagram" }).Style(s.Opacity(func() float32 {
+				if a.out.Get().problem != nil {
+					return 0.35
+				}
+				return 1
+			}))
+			w.OnHover(func(it *scene.Item) {
+				if it == nil {
+					a.hovered.Set("")
+					return
+				}
+				a.hovered.Set(describe(it))
+			})
+			// The diagram goes with its pane, and the pointer is then over none of its items.
+			ui.OnCleanup(func() { a.hovered.Set("") })
+		})
+	})
+}
+
+func (a *app) statusBar() {
+	small := s.FontSize(12)
+	muted := s.Of(small, s.TextColor(s.Palette.TextMuted))
+	danger := s.Of(small, s.TextColor(s.Palette.Danger), s.MaxLines(1))
+	ui.Row().Style(s.Width(s.Fill), s.Padding(5, 12), s.Gap(16), s.BorderColor(s.Palette.Border), s.BorderWidth(1, 0, 0, 0)).Role(ui.RoleStatus).Children(func() {
+		// What the bar says of the result is made anew with each result.
+		ui.Dynamic(func() {
+			o := a.out.Get()
+			switch p := o.problem; {
+			case p != nil && p.Located:
+				b := ui.Box().Role(ui.RoleButton).Label(p.Status).Focusable().Style(s.Cursor(s.CursorPointer), s.Shrink(1)).Tooltip(p.Detail)
+				b.Children(func() {
+					ui.Text(p.Status).Style(danger)
+				})
+				b.OnClick(func() {
+					a.code.GoTo(a.buf.Pos(p.Start))
+					a.code.Select(p.Start, p.End)
+					a.editor.Focus()
+				})
+			case p != nil:
+				ui.Text(p.Status).Style(danger, s.Shrink(1)).Tooltip(p.Detail)
+			case o.blank:
+				ui.Text("No diagram").Style(muted)
+			case o.scene != nil:
+				ui.Text(typeTitle(o.typ) + " · laid out in " + milliseconds(o.took)).Style(muted)
+			default:
+				ui.Text("Laying out…").Style(muted)
 			}
-		case p != nil:
-			ui.Text(c, p.Status).FontSize(12).TextColor(t.Danger).MaxLines(1).Tooltip(p.Detail).Shrink(1)
-		case a.blank:
-			ui.Text(c, "No diagram").FontSize(12).TextColor(t.TextMuted)
-		case a.scene != nil:
-			ui.Text(c, typeTitle(a.typ)+" · laid out in "+milliseconds(a.took)).FontSize(12).TextColor(t.TextMuted)
-		default:
-			ui.Text(c, "Laying out…").FontSize(12).TextColor(t.TextMuted)
-		}
-		ui.Box(c).Grow(1)
-		if a.hovered != "" {
-			ui.Text(c, a.hovered).FontSize(12).TextColor(t.TextMuted).MaxLines(1)
-		}
+		})
+		ui.Box().Style(s.Grow(1))
+		ui.Text(a.hovered).Style(muted, s.MaxLines(1))
 	})
 }
 
@@ -310,16 +394,18 @@ func describe(it *scene.Item) string {
 }
 
 // layout starts laying the text out when the planner says it is time: on another
-// goroutine, its result handed back to the main thread through post, or in the frame when
-// post is nil. Only the newest job's result is shown.
-func (a *app) layout(c *ui.Context, width float64) {
-	start, wait := a.plan.next(a.buf.Version(), width, c.Now())
-	if wait > 0 {
-		c.After(wait)
+// goroutine, its result handed back to the main thread through post, or at once when post
+// is nil. Only the newest job's result is shown. An edit that waits for its moment is
+// looked at again when the moment comes.
+func (a *app) layout() {
+	if a.wake != nil {
+		a.wake()
+		a.wake = nil
 	}
-	if width <= 0 {
-		// The pane is not laid out yet: the next frame has its width.
-		c.Invalidate()
+	width := float64(a.paneWidth.Peek()) - 2*pad
+	start, wait := a.plan.next(a.buf.Version(), width, a.c.Now())
+	if wait > 0 {
+		a.wake = a.c.After(wait, a.layout)
 	}
 	if !start {
 		return
@@ -340,32 +426,35 @@ func (a *app) apply(r result) {
 	if !a.plan.current(r.stamp) {
 		return
 	}
-	a.blank, a.problem = r.blank, nil
+	last := a.state()
+	o := &outcome{blank: r.blank}
 	var diags []editor.Diagnostic
 	switch {
 	case r.blank:
-		a.scene = nil
 	case r.err != nil:
+		// The diagram of the last text that read stays, under its error.
+		o.scene, o.typ, o.took = last.scene, last.typ, last.took
 		p := problemOf(r.src, r.err)
-		a.problem = &p
+		o.problem = &p
 		if p.Located {
 			diags = []editor.Diagnostic{{Start: p.Start, End: p.End, Severity: editor.SeverityError, Message: p.Detail, Source: "limu"}}
 		}
 	default:
-		a.scene, a.typ, a.took = r.scene, r.typ, r.took
+		o.scene, o.typ, o.took = r.scene, r.typ, r.took
 	}
+	a.out.Set(o)
 	a.code.SetDiagnostics(r.version, diags)
 	a.save(r.src)
 }
 
-// ensureSVG writes the SVG of the scene in the appearance, if it has not yet, and shows it
-// in the SVG view, indented.
-func (a *app) ensureSVG(ap *appearance) {
-	if a.scene == nil || a.svgOf.sc == a.scene && a.svgOf.ap == ap {
+// ensureSVG writes the SVG of a scene in an appearance, if it has not yet, and shows it in
+// the SVG view, indented.
+func (a *app) ensureSVG(sc *scene.Scene, ap *appearance) {
+	if sc == nil || a.svgOf.sc == sc && a.svgOf.ap == ap {
 		return
 	}
-	a.svgOf.sc, a.svgOf.ap = a.scene, ap
-	a.svgDoc = svg.Render(a.scene, svgOptions(ap))
+	a.svgOf.sc, a.svgOf.ap = sc, ap
+	a.svgDoc = svg.Render(sc, svgOptions(ap))
 	a.svgBuf.Reset(formatSVG(a.svgDoc))
 }
 
@@ -384,46 +473,54 @@ func (a *app) load(src string) {
 // setAppearance changes the appearance. It only draws the diagram again: the scene stays
 // as it was laid out, as nothing of the look moves anything.
 func (a *app) setAppearance(name string) {
-	a.appearance = name
+	a.appearance.Set(name)
 	a.save(a.buf.String())
 }
 
 func (a *app) save(src string) {
 	if a.remember != nil {
-		a.remember(src, a.appearance)
+		a.remember(src, a.appearance.Peek())
+	}
+}
+
+// toast says a message in the window, when there is one.
+func (a *app) toast(message string) {
+	if a.c != nil {
+		a.c.Toast(message)
 	}
 }
 
 // share copies a link that opens the text in the playground on the website, or in the
 // browser's playground, where it runs, or says that the text is too long for one.
-func (a *app) share(c *ui.Context) {
+func (a *app) share() {
 	link, ok := shareLink(pageURL(), a.buf.String())
 	if !ok {
-		c.Toast("This diagram's text is too long for a link")
+		a.toast("This diagram's text is too long for a link")
 		return
 	}
-	c.WriteClipboard(link)
-	c.Toast("Copied a link to this diagram")
+	a.c.WriteClipboard(link)
+	a.toast("Copied a link to this diagram")
 }
 
 // fileName is the name a download of the diagram offers, after its type.
 func (a *app) fileName(ext string) string {
-	if a.typ == "" {
+	typ := a.state().typ
+	if typ == "" {
 		return "diagram" + ext
 	}
-	return string(a.typ) + ext
+	return string(typ) + ext
 }
 
 func (a *app) downloadSVG(ap *appearance) {
-	a.download(a.fileName(".svg"), "image/svg+xml", []byte(svg.Render(a.scene, svgOptions(ap))))
+	a.download(a.fileName(".svg"), "image/svg+xml", []byte(svg.Render(a.state().scene, svgOptions(ap))))
 }
 
 // downloadPNG draws the diagram as limumygo draws it in the window, at twice its size, on
 // its background.
 func (a *app) downloadPNG(ap *appearance) {
 	var b bytes.Buffer
-	if err := png.Encode(&b, scenePNG(a.scene, ap, 2)); err != nil {
-		a.notice = "Could not draw the PNG: " + err.Error()
+	if err := png.Encode(&b, scenePNG(a.state().scene, ap, 2)); err != nil {
+		a.toast("Could not draw the PNG: " + err.Error())
 		return
 	}
 	a.download(a.fileName(".png"), "image/png", b.Bytes())
@@ -433,11 +530,10 @@ func (a *app) downloadPNG(ap *appearance) {
 // DIP, as ui.Render draws a view sized to the scene.
 func scenePNG(sc *scene.Scene, ap *appearance, scale float32) *image.RGBA {
 	w, h := int(math.Ceil(sc.Width)), int(math.Ceil(sc.Height))
-	o := &limumygo.Options{Fonts: limumygo.DefaultFonts, Look: ap.Diagram}
-	return ui.Render(func(c *ui.Context) {
-		c.SetTheme(ap.UI)
-		ui.Box(c).Size(float32(w), float32(h)).Background(ap.UI.Background).Children(func() {
-			limumygo.View(c, sc, o)
+	return ui.Render(func() {
+		ui.Current().SetTheme(ap.UI)
+		ui.Box().Style(s.Width(float32(w)), s.Height(float32(h)), s.Background(s.Palette.Background)).Children(func() {
+			limumygo.View(sc, ap.Options)
 		})
 	}, w, h, scale)
 }

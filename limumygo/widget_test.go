@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/limumygo/internal/samples"
 	"github.com/firede/limu/scene"
@@ -56,39 +57,99 @@ func TestItemAt(t *testing.T) {
 func TestView(t *testing.T) {
 	sc := samples.Flowchart(goFonts)
 	var hovered, clicked *scene.Item
-	tt := ui.NewTester(func(c *ui.Context) {
-		w := View(c, sc, &Options{Fonts: goFonts, Scale: 2})
-		hovered = w.Hovered()
-		if it := w.Clicked(); it != nil {
-			clicked = it
-		}
+	tt := ui.NewTester(func() {
+		View(sc, &Options{Fonts: goFonts, Scale: 2}).
+			OnHover(func(it *scene.Item) { hovered = it }).
+			OnClick(func(it *scene.Item) { clicked = it })
 	}, 480, 440)
 	if _, ok := tt.Find("A <sample>"); !ok {
 		t.Error("the diagram is not named by its title")
 	}
-	tt.Move(200, 120) // over A, at twice the size
+	tt.MoveTo(ui.Point{X: 200, Y: 120}) // over A, at twice the size
 	if id(hovered) != "A/flowchart.node" {
 		t.Errorf("hovered %s", id(hovered))
 	}
-	if tt.Cursor() != ui.CursorPointer {
+	if tt.Cursor() != s.CursorPointer {
 		t.Error("no hand over a link")
 	}
 	// A tip shows once the pointer rests on what has it, which it had not as it came.
-	tt.Move(201, 121)
+	tt.MoveTo(ui.Point{X: 201, Y: 121})
 	tt.Advance(2 * time.Second)
 	if !tt.HasText("Where it starts") {
 		t.Errorf("no tooltip: %q", tt.Texts())
 	}
-	tt.Move(203, 170) // near the edge
+	tt.MoveTo(ui.Point{X: 203, Y: 170}) // near the edge
 	if id(hovered) != "L_A_B_0/flowchart.edge" {
 		t.Errorf("hovered %s", id(hovered))
 	}
-	if tt.Cursor() == ui.CursorPointer {
+	if tt.Cursor() == s.CursorPointer {
 		t.Error("a hand over no link")
 	}
-	tt.ClickAt(200, 310)
+	tt.ClickAt(ui.Point{X: 200, Y: 310})
 	if id(clicked) != "B/flowchart.node" {
 		t.Errorf("clicked %s", id(clicked))
+	}
+	// A click on no item says so, and the pointer over none is over nil.
+	tt.ClickAt(ui.Point{X: 2, Y: 2})
+	if clicked != nil || hovered != nil {
+		t.Errorf("at no item: clicked %s, hovered %s", id(clicked), id(hovered))
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read and not followed: %v", u)
+	}
+}
+
+// ViewFunc follows the scene and the options its functions give: the element takes the size
+// of another scene and of another scale, draws it, and finds the item under the pointer in
+// it.
+func TestViewFunc(t *testing.T) {
+	flow, features := samples.Flowchart(goFonts), samples.Features(goFonts)
+	one, two := &Options{Fonts: goFonts}, &Options{Fonts: goFonts, Scale: 2}
+	sc, o := ui.NewSignal(flow), ui.NewSignal(one)
+	var w *Widget
+	var hovered *scene.Item
+	tt := ui.NewTester(func() {
+		w = ViewFunc(sc.Get, o.Get).OnHover(func(it *scene.Item) { hovered = it })
+	}, 1000, 1000)
+	size := func() (float32, float32) {
+		b := w.Element().Bounds()
+		return b.W, b.H
+	}
+	if gw, gh := size(); gw != float32(flow.Width) || gh != float32(flow.Height) {
+		t.Errorf("size %v by %v, of a scene %v by %v", gw, gh, flow.Width, flow.Height)
+	}
+	tt.MoveTo(ui.Point{X: 100, Y: 60})
+	if id(hovered) != "A/flowchart.node" {
+		t.Errorf("hovered %s", id(hovered))
+	}
+	before := tt.Image()
+	sc.Set(features)
+	tt.Frame()
+	if gw, gh := size(); gw != float32(features.Width) || gh != float32(features.Height) {
+		t.Errorf("size %v by %v, of a scene %v by %v", gw, gh, features.Width, features.Height)
+	}
+	if _, ok := tt.Find("A <sample>"); ok {
+		t.Error("the diagram is still named by the first scene's title")
+	}
+	if want := id(ItemAt(features, scene.Point{X: 100, Y: 60}, Slop)); id(hovered) != want {
+		t.Errorf("hovered %s in the new scene, want %s", id(hovered), want)
+	}
+	if diffImages(before, tt.Image()) == "" {
+		t.Error("the new scene was not drawn")
+	}
+	o.Set(two)
+	tt.Frame()
+	if gw, gh := size(); gw != 2*float32(features.Width) || gh != 2*float32(features.Height) {
+		t.Errorf("size %v by %v at twice the scale", gw, gh)
+	}
+	// No scene is an element of no size.
+	sc.Set(nil)
+	tt.Frame()
+	if gw, gh := size(); gw != 0 || gh != 0 || hovered != nil {
+		t.Errorf("no scene: size %v by %v, hovered %s", gw, gh, id(hovered))
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read and not followed: %v", u)
 	}
 }
 
@@ -113,13 +174,13 @@ func TestLargePaths(t *testing.T) {
 		},
 	}}
 	for _, zoom := range []bool{false, true} {
-		img := ui.Render(func(c *ui.Context) {
-			ui.Box(c).Size(100, 100).Draw(func(p *ui.Painter, r ui.Rect) {
+		img := ui.Render(func() {
+			ui.Box().Style(s.Width(100), s.Height(100)).Draw(func(p *ui.Painter, r ui.Rect) {
 				if !zoom {
 					Paint(p, sc, r.X, r.Y, nil)
 					return
 				}
-				p.Transform(ui.Scaling(2, 2), r.X, r.Y, func() { Paint(p, sc, r.X, r.Y, &Options{Scale: 0.5}) })
+				p.Transform(ui.Scaling(2, 2).Around(r.X, r.Y), func() { Paint(p, sc, r.X, r.Y, &Options{Scale: 0.5}) })
 			})
 		}, 100, 100, 1)
 		for _, c := range []struct {

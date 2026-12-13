@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"testing"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu/limumygo/internal/samples"
 	"github.com/firede/limu/scene"
@@ -46,9 +47,9 @@ func snap(t *testing.T, name string, sc *scene.Scene, o *Options, scale float32)
 	k := o.scale()
 	w, h := int(sc.Width*k+0.5), int(sc.Height*k+0.5)
 	bg := o.Look.ThemeOrDefault().Bg
-	img := ui.Render(func(c *ui.Context) {
-		ui.Column(c).Size(float32(w), float32(h)).Background(Color(bg, 1)).Children(func() {
-			View(c, sc, o)
+	img := ui.Render(func() {
+		ui.Column().Style(mygostyle.Width(float32(w)), mygostyle.Height(float32(h)), mygostyle.Background(Color(bg, 1))).Children(func() {
+			View(sc, o)
 		})
 	}, w, h, scale)
 	path := filepath.Join("testdata", "golden", name+"-"+runtime.GOOS+".png")

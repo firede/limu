@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/firede/limu"
 	"github.com/firede/limu/layout"
@@ -26,7 +27,7 @@ func diagram(t *testing.T, src string) *scene.Scene {
 }
 
 // drawIcon draws every icon alike: a ring with a dot in it, in the color given.
-func drawIcon(p *ui.Painter, name string, r ui.Rect, c ui.Color) {
+func drawIcon(p *ui.Painter, name string, r ui.Rect, c s.Color) {
 	cx, cy, rr := r.X+r.W/2, r.Y+r.H/2, min(r.W, r.H)/2
 	const k = 0.5522847498
 	circle := func(r float32) *ui.Path {
@@ -117,9 +118,9 @@ func TestThemeOnly(t *testing.T) {
     D --> A`)
 	draw := func(sc *scene.Scene, look style.Look) *image.RGBA {
 		w, h := int(sc.Width+0.5), int(sc.Height+0.5)
-		return ui.Render(func(c *ui.Context) {
-			ui.Column(c).Size(float32(w), float32(h)).Background(Color(look.ThemeOrDefault().Bg, 1)).Children(func() {
-				View(c, sc, &Options{Fonts: goFonts, Look: look})
+		return ui.Render(func() {
+			ui.Column().Style(s.Width(float32(w)), s.Height(float32(h)), s.Background(Color(look.ThemeOrDefault().Bg, 1))).Children(func() {
+				View(sc, &Options{Fonts: goFonts, Look: look})
 			})
 		}, w, h, 1)
 	}
